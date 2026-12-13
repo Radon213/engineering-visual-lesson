@@ -406,7 +406,12 @@ def validate(d, base):
                 plain(b['title'],p+' equation 제목')
                 count=0
                 for a in many(b['parts'],p):
-                    keys(a,'tex','note tone op',p)
+                    keys(a,'tex','note tone op explain',p)
+                    if 'explain' in a:
+                        info=many(a['explain'],p+' explain',3)
+                        require(len(info)==3 and 'op' not in a,p+' explain은 설명, 중심 수식, 해석 세 칸입니다.')
+                        for j,value in enumerate(info):
+                            txt(value,p+' explain',j==1)
                     txt(a['tex'],p,True)
                     if 'op' in a:
                         require(a['op'] is True and 'note' not in a,p+' op는 연산자 전용')
@@ -430,7 +435,12 @@ def validate(d, base):
                     focus=b['focusStep']
                     require(type(focus) is int and 0<=focus<len(b['steps']),p+' focusStep은 0부터 센 전개 줄 번호, 0은 자동 움직임을 끕니다.')
                 for index,step in enumerate(many(b['steps'],p,2)):
-                    keys(step,'lhs rhs why','op lhsNum whyNum opNum',p)
+                    keys(step,'lhs rhs why','op lhsNum whyNum opNum lhsFrom cancel',p)
+                    for field in ('lhsFrom','cancel'):
+                        if field in step:
+                            origins=many(step[field],p+' '+field)
+                            require(all(isinstance(o,str) and o in prev for o in origins),p+' '+field+' 직전 항 확인')
+                    require('lhsFrom' not in step or step['lhs'],p+' lhsFrom에는 좌변이 필요합니다.')
                     if 'op' in step:
                         plain(step['op'],f'{p} 전개 {index+1}줄 op')
                     if 'opNum' in step:
@@ -447,7 +457,7 @@ def validate(d, base):
                     for a in many(step['rhs'],p):
                         keys(a,'id tex','tone num from',p)
                         tag=label(a['id'],p)
-                        require(tag not in current,p+' 항 ID 중복 '+tag)
+                        require(tag!='$lhs' and tag not in current,p+' 항 ID 중복 또는 예약어 '+tag)
                         current.add(tag)
                         txt(a['tex'],p,True)
                         if 'num' in a:
@@ -455,9 +465,9 @@ def validate(d, base):
                         require(a.get('tone','ink') in ['ink','input','quiet','pair','blue'],p+' 전개 색')
                         origins=a.get('from',[])
                         require(isinstance(origins,list) and all(o in prev for o in origins),p+' 바로 윗줄에 없는 항 '+tag)
-                    require(index==0 or any(a.get('from') for a in step['rhs']),p+' 어떤 항을 변형했는지 from으로 연결')
+                    require(index==0 or step.get('lhsFrom') or any(a.get('from') for a in step['rhs']),p+' 어떤 항을 변형했는지 from으로 연결')
                     changed |= 'lhsNum' in step or any('num' in a for a in step['rhs'])
-                    prev=current
+                    prev=current | ({'$lhs'} if step['lhs'] else set())
                 require(changed==alt,p+' 숫자 치환과 numericLabel을 함께 지정')
             else:
                 visual(b,p)
@@ -1433,6 +1443,8 @@ def reading_path(d,main_only=False):
             for a in b['parts']:
                 if 'note' in a:
                     yield '  '+a['tex']+'  — '+a['note']
+                    if 'explain' in a:
+                        yield '    상세 · '+' → '.join(a['explain'])
         elif kind=='flow':
             for a in b['stages']:
                 yield '  '+a['name']+'  — '+a['why']

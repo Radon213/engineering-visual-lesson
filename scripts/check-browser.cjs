@@ -230,6 +230,27 @@ try{
         return bad;
       });
       assert.deepEqual(mismatches,[]);
+      if(width===390||width===320){
+        for(const note of await page.locator('.ev-note:visible').all()){
+          await note.focus();
+          await page.locator('.ev-term-help .ev-help-math .katex').waitFor({timeout:2000});
+          assert(await page.locator('.ev-term-help').evaluate(el=>{
+            const b=el.getBoundingClientRect();
+            return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;
+          }),'항 설명이 화면을 벗어났습니다.');
+          await note.press('Escape');
+          await page.locator('.ev-term-help').waitFor({state:'hidden'});
+        }
+        for(const panel of await page.locator('.ev-replay:visible').all()){
+          await panel.locator('summary').click();
+          const slider=panel.locator('input[type=range]');
+          await slider.evaluate(el=>{el.value=450;el.dispatchEvent(new Event('input',{bubbles:true}))});
+          await settle();
+          assert.equal(await slider.inputValue(),'450');
+          assert.equal(await panel.locator('.ev-line').count(),2);
+          await panel.locator('summary').click();
+        }
+      }
       const initialModels=[];
       const {probes,derivations}=await page.locator('#lesson-data').evaluate(el=>{
         const data=JSON.parse(el.textContent);

@@ -406,7 +406,12 @@ def main():
         sample_math['sections'][0]['blocks'][0]['text']=r'$\dot{V_C}=\frac{1}{@R}\sqrt{@V}$, $\ddot{\tau}$, $\dot V$'
         src.write_text(json.dumps(sample_math),encoding='utf8')
         run(work,src,work/'braces.html')
+        eq=next(i for i,b in enumerate(sample['sections'][0]['blocks']) if b['type']=='equation')
+        term=['sections',0,'blocks',eq,'parts',0,'explain']
         cases=[
+            (term,['이유','x']),
+            (term,['이유','$x$','해석']),
+            (term,['이유','@Unknown','해석']),
             (['intro'],r'변화율 $\dot V_C$'),
             (['intro'],r'두 번째 미분 $\ddot @V$'),
             (['intro'],r'제곱근 $\sqrt R$'),
