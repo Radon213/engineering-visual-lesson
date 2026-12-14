@@ -438,10 +438,90 @@ def release_checks(work):
 
 
 
+def diagnostic_checks(work):
+    """Verify KST adaptive diagnostic validation, downward drill, rejections, and HTML build."""
+    diag_script = RENDER.with_name('diagnostic.py')
+    example = REF / 'diagnostic.example.json'
+    subprocess.run([sys.executable, '-B', str(diag_script), str(example), '--check'], check=True, cwd=work)
+    html1 = work / '진단 1.html'
+    html2 = work / '진단 2.html'
+    subprocess.run([sys.executable, '-B', str(RENDER), str(example), '--diagnostic', str(html1)], check=True, cwd=work)
+    subprocess.run([sys.executable, '-B', str(RENDER), str(example), '--diagnostic', str(html2)], check=True, cwd=work)
+    if html1.read_bytes() != html2.read_bytes():
+        raise RuntimeError('진단 HTML 비결정적 출력')
+    # Step CLI downward-drill check
+    sess = work / 'diag-session.json'
+    out1 = json.loads(subprocess.check_output(
+        [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess)], cwd=work, encoding='utf8'))
+    if out1['done'] or out1['question']['reason'] != 'start':
+        raise RuntimeError('진단 시작 문항 오류')
+    first_id = out1['question']['node']['id']
+    out2 = json.loads(subprocess.check_output(
+        [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess), '--answer', 'dk'], cwd=work, encoding='utf8'))
+    if out2['done'] or out2['question']['reason'] != 'drill' or out2['question']['drillFrom'] != first_id:
+        raise RuntimeError('모름 응답 뒤 하향 선수 드릴 실패')
+    # Drive to completion
+    cur = out2
+    for _ in range(15):
+        if cur['done']:
+            break
+        ans = '0' if cur['question']['step'] % 2 == 0 else 'dk'
+        cur = json.loads(subprocess.check_output(
+            [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess), '--answer', ans], cwd=work, encoding='utf8'))
+    if not cur['done'] or 'frontier' not in cur['profile']:
+        raise RuntimeError('진단 수렴 및 프로필 생성 실패')
+    # Negative DAG & probe rejection checks
+    base = json.loads(example.read_text(encoding='utf8'))
+    bad_cases = []
+    # 1. same-layer cycle
+    d = deepcopy(base); d['nodes'][0]['prereqs'] = ['mat-vec']; d['nodes'][1]['prereqs'] = ['taylor-diff']; bad_cases.append(('순환', d))
+    # 2. layer inversion
+    d = deepcopy(base); d['nodes'][0]['prereqs'] = ['pde-2d-box']; bad_cases.append(('더 높은 계층', d))
+    # 3. exposed raw ASCII math
+    d = deepcopy(base); d['nodes'][0]['probe']['prompt'] += ' 종료 시각 t_f에서 확인합니다.'; bad_cases.append(('그대로 노출', d))
+    # 4. non-null misconception at correct index
+    d = deepcopy(base); cidx = d['nodes'][0]['probe']['correct']; d['nodes'][0]['probe']['misconceptions'][cidx] = 'bad'; bad_cases.append(('null', d))
+    # 5. missing target layer
+    d = deepcopy(base)
+    for n in d['nodes']:
+        if n['layer'] == 'target':
+            n['layer'] = 'midterm'
+    bad_cases.append(('target', d))
+    # 6. invalid correct index
+    d = deepcopy(base); d['nodes'][0]['probe']['correct'] = 9; bad_cases.append(('correct', d))
+    bad_file = work / 'bad-diag.json'
+    for reason, obj in bad_cases:
+        bad_file.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf8')
+        r = subprocess.run([sys.executable, '-B', str(diag_script), str(bad_file), '--check'],
+                           cwd=work, capture_output=True, encoding='utf8')
+        if r.returncode == 0 or reason not in (r.stderr + r.stdout):
+            raise RuntimeError(f'진단 오류 거절 실패: {reason} / {r.stderr}')
+    # Profile-vs-lesson hidden-detail audit check
+    prof_path = work / 'prof.json'
+    prof_path.write_text(json.dumps({
+        'nodes': {'eigen-mode': {'name': '고유값과 고유벡터', 'layer': 'foundation', 'p': 0.1, 'status': 'gap'}},
+        'recommendations': {'standalone_prereq_lessons': ['eigen-mode']}
+    }, ensure_ascii=False), encoding='utf8')
+    lesson_path = work / 'lesson-gap.json'
+    lesson_path.write_text(json.dumps({
+        'intro': '열전도 문제를 풉니다.',
+        'sections': [{'id': 's1', 'title': '풀이', 'blocks': [
+            {'type': 'p', 'text': '바로 행렬을 풉니다.'},
+            {'type': 'detail', 'title': '참고', 'blocks': [{'type': 'p', 'text': '고유값과 고유벡터 설명은 접힘 안에만 있습니다.'}]}
+        ]}]
+    }, ensure_ascii=False), encoding='utf8')
+    r = subprocess.run([sys.executable, '-B', str(diag_script), str(example), '--check-lesson', str(lesson_path), '--profile', str(prof_path)],
+                       cwd=work, capture_output=True, encoding='utf8')
+    if r.returncode == 0 or '접힘(detail)' not in r.stdout:
+        raise RuntimeError('진단 구멍 detail 은폐 검사 실패')
+    print('적응형 진단 · KST 하향 드릴·오류 거절', len(bad_cases), '건·프로필 대조·오프라인 HTML 통과')
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='engineering lesson ') as tmp:
         work=Path(tmp)
         release_checks(work)
+        diagnostic_checks(work)
         for name in ['charging','wall','difference','pages','flow','grade','rc-example','prose-example']:
             result=work/(name+'.html')
             run(work,REF/(name+'.json'),result)

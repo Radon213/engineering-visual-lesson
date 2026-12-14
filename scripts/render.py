@@ -160,6 +160,7 @@ def main():
     animation=parser.add_mutually_exclusive_group()
     animation.add_argument('--manim', action='store_true', help='Compile reviewed local transform blocks with Manim before building HTML')
     animation.add_argument('--plain', action='store_true', help='Use only the KaTeX comparison viewer and ignore the motion file')
+    parser.add_argument('--diagnostic', action='store_true', help='Build an offline adaptive prerequisite diagnostic HTML from a diagnostic.json spec')
     args = parser.parse_args()
     if (args.audit or args.check or args.proof or args.review or args.focus or args.visual or args.prose or args.links) == bool(args.output):
         parser.error('출력 HTML 파일, --audit, --check, --focus, --proof, --review, --visual, --prose, --links 중 하나를 지정하세요')
@@ -171,7 +172,14 @@ def main():
         parser.error('--manim은 검토를 마친 원고를 HTML로 빌드할 때 사용하세요.')
     try:
         data=manuscript.load(args.manuscript)
-        if 'version' in data:
+        if 'diagnostic' in data or args.diagnostic:
+            import diagnostic
+            if args.manim or args.audit or args.proof or args.review or args.focus or args.visual or args.prose or args.links:
+                parser.error('진단 원고는 --check 또는 출력 HTML 빌드(--diagnostic)만 지원합니다.')
+            data=diagnostic.validate(data)
+            asset='diagnostic.html'
+            print('진단 · 개념',len(data['nodes']),'· 최대 문항',data['maxQuestions'])
+        elif 'version' in data:
             data=manuscript.validate(data,args.manuscript.resolve().parent)
             asset='editorial.html'
             print('v2 · 장면',len(data['sections']),'· 확인 문제',len(data['checks']))

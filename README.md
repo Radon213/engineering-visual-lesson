@@ -38,6 +38,7 @@
 | **연속 · 직접 조작** | 중간값과 경계가 중요한 물리량은 버튼 대신 슬라이더와 물체 직접 드래그, 부드러운 왕복 재생으로 확인합니다. |
 | **동적 수식 전개 (Manim)** | 자리 이동·대입·상쇄가 중요한 식은 Manim 벡터 경로로 변환해 중간 정지·되감기·전후 비교를 지원합니다. |
 | **전이 문제와 출고 검증** | 처음 예제를 그대로 베껴 풀 수 없는 변형 문제와 오답별 복습 연결을 구성하고, `--audit`과 오프라인 브라우저 검사로 출고 전 결함을 걸러냅니다. |
+| **적응형 사전 진단 (KST)** | 수업 제작 전 4계층 선수 그래프(`diagnostic.html` · `--step`)로 막힌 개념의 아래 선수 개념을 타고 내려가 지식 경계(`learner-profile.json`)를 찾고 커리큘럼 분할과 설명 깊이를 맞춥니다. |
 | **단일 오프라인 HTML** | Python 3.9+ 표준 라이브러리와 동봉 자산만으로 KaTeX 폰트까지 내장된 단일 HTML 파일을 생성합니다. 외부 네트워크 요청은 0건입니다. |
 
 ---
@@ -190,4 +191,5 @@ engineering-visual-lesson/
 - [연속 조절과 직접 조작](references/continuous.md) — 슬라이더, 물체 드래그, 왕복 재생 기준
 - [그림 설계](references/experiments.md) · [원리 그림](references/model.md) — 시각 실험과 좌표 모형 선택
 - [항별 설명과 대입](references/formulas.md) · [부분식 전개](references/transform.md) · [Manim 제작 절차](references/manim.md)
+- [적응형 선수지식 진단](references/diagnostic.md) · [진단 예제](references/diagnostic.example.json)
 - [교정·검증 절차](references/evaluation.md) · [실제 반례와 선택지](references/review.md) · [기존 v1](references/legacy.md)

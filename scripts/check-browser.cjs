@@ -66,6 +66,38 @@ try{
       if(errors.length)throw Error(errors.join('\n'));
       await page.locator('h1').first().waitFor();
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+      if(await page.locator('.dg-shell').count()){
+        const checkDg=async(phase)=>{
+          const bad=await page.evaluate(()=>{
+            const out=[],r=document.documentElement;
+            if(r.scrollWidth>r.clientWidth+1)out.push('페이지 너비 초과 '+r.scrollWidth+' / '+r.clientWidth);
+            for(const e of document.querySelectorAll('.katex-error'))out.push('KaTeX 오류 '+e.textContent.slice(0,40));
+            return out;
+          });
+          assert.deepEqual(bad,[],`${path.basename(file)} ${width}px ${phase}`);
+        };
+        await checkDg('진단 초기 화면');
+        if(width===320||width===1280){
+          // Trigger downward drill via "모름" and drive to completion
+          let sawDrill=false;
+          for(let step=0;step<25;step++){
+            const st=await page.evaluate(()=>window.__DIAGNOSTIC__.getState());
+            if(st.done)break;
+            if(await page.locator('.dg-drill-banner').count())sawDrill=true;
+            if(step===0){await page.click('.dg-dk-btn')}
+            else if(step%2===1){await page.locator('.dg-opt').nth(st.next.node.probe.correct).click();await page.click('.dg-next-btn')}
+            else{await page.click('.dg-dk-btn')}
+          }
+          assert.ok(sawDrill,`${path.basename(file)} 하향 선수 드릴 배너 미표시`);
+          await page.locator('.dg-map').waitFor();
+          await checkDg('진단 결과 화면');
+          const prof=await page.evaluate(()=>window.__DIAGNOSTIC__.getState().profile);
+          assert.ok(prof&&prof.nodes&&Array.isArray(prof.frontier),`${path.basename(file)} learner-profile 생성 오류`);
+        }
+        assert.deepEqual(errors,[]);
+        await page.close();
+        continue;
+      }
       if(await page.locator('.cn-passage').count()){
         const reports=await page.locator('.cn-passage').count();
         const counts=[];
