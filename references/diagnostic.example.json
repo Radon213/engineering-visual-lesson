@@ -1,301 +1,305 @@
 {
-  "diagnostic": 1,
+  "diagnostic": 2,
   "course": "공학수치해석특론 기말고사 사전 진단",
   "title": "어디서부터 시작하면 가장 빠를까요?",
-  "intro": "모르는 문제는 찍지 말고 ‘모름 / 기억 안 남’을 눌러 주세요. 막히는 개념이 나오면 바로 아래 선수 개념으로 내려가 정확한 출발점을 찾습니다.",
-  "maxQuestions": 10,
+  "intro": "감으로 고른 문제는 ‘헷갈림’, 잘 모르는 문제는 ‘모름’을 눌러 주세요. 막힌 개념이 나오면 최하위 기초 수학까지 자동으로 타고 내려가 정확한 출발점을 찾습니다.",
+  "maxQuestions": 12,
   "nodes": [
+    {
+      "id": "deriv-def",
+      "name": "1변수 미분과 도함수 계산",
+      "layer": "deep_base",
+      "prereqs": [],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "함수 $f(x) = x^3 - 2x$의 도함수 $f'(x)$에 $x = 2$를 대입한 값은 얼마일까요?",
+        "answer": 10,
+        "placeholder": "숫자 입력 (예: 10)",
+        "misconceptionValues": [
+          { "value": 4, "tag": "dropped-exponent-factor" },
+          { "value": 12, "tag": "forgot-linear-term" }
+        ],
+        "explain": "$f'(x) = 3x^2 - 2$이므로 $x=2$에서 $3(4) - 2 = 10$입니다."
+      }
+    },
+    {
+      "id": "mat-mul",
+      "name": "2×2 행렬과 벡터의 곱",
+      "layer": "deep_base",
+      "prereqs": [],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "$A = \\begin{bmatrix} 2 & -1 \\\\ -1 & 2 \\end{bmatrix}$, $\\mathbf{x} = \\begin{bmatrix} 3 \\\\ 1 \\end{bmatrix}$일 때 곱 $A\\mathbf{x}$의 **첫째 성분**은 얼마일까요?",
+        "answer": 5,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 7, "tag": "matrix-mul-sign-error" },
+          { "value": 6, "tag": "ignored-second-column" }
+        ],
+        "explain": "첫째 행 $[2,\\,-1]$과 벡터 $[3,\\,1]^T$의 내적은 $2\\times 3 + (-1)\\times 1 = 5$입니다."
+      }
+    },
+    {
+      "id": "basic-prob",
+      "name": "이산 평균과 분산 계산",
+      "layer": "deep_base",
+      "prereqs": [],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "확률변수 $X$가 값 $2$와 $6$을 각각 같은 확률 $1/2$로 가질 때, 모분산 $\\sigma^2$는 얼마일까요?",
+        "answer": 4,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 2, "tag": "std-dev-instead-of-variance" },
+          { "value": 8, "tag": "forgot-divide-by-n" }
+        ],
+        "explain": "평균이 $\\mu=4$이므로 편차 제곱의 평균은 $\\frac{(2-4)^2 + (6-4)^2}{2} = 4$입니다."
+      }
+    },
     {
       "id": "taylor-diff",
       "name": "테일러 전개와 중앙차분 오차",
       "layer": "math_base",
-      "prereqs": [],
+      "prereqs": ["deriv-def"],
       "probe": {
-        "prompt": "중앙차분 $\\frac{f(x+h)-f(x-h)}{2h}$의 절단오차가 $O(h^2)$인 가장 핵심적인 이유는 무엇일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "중앙차분 $\\frac{f(x+h)-f(x-h)}{2h}$의 절단오차가 $O(h^2)$이 되는 직접적 이유는 무엇일까요?",
         "options": [
-          "전진·후진 테일러 전개를 빼면 $h^2$ 항이 서로 상쇄되고 $h^3$ 항을 $2h$로 나누기 때문이다.",
-          "전진·후진 차분 두 개를 평균 내면 오차가 항상 제곱으로 줄어들기 때문이다.",
-          "격자 간격 $h$가 1보다 작으면 모든 차분식의 오차가 $O(h^2)$가 되기 때문이다."
+          "$f(x+h)-f(x-h)$에서 $h^2$ 항이 상쇄되고 $h^3$ 항을 $2h$로 나누기 때문",
+          "$f(x+h)+f(x-h)$에서 $h$ 항이 상쇄되고 $h^2$ 항을 $2h$로 나누기 때문",
+          "$f(x+h)-f(x-h)$에서 $h^3$ 항이 상쇄되고 $h^4$ 항을 $2h$로 나누기 때문"
         ],
         "correct": 0,
-        "misconceptions": [
-          null,
-          "averaging-squares-error",
-          "small-h-always-second-order"
-        ],
-        "explain": "$f(x+h)-f(x-h)=2hf'(x)+\\frac{h^3}{3}f'''(x)+\\cdots$에서 짝수 거듭제곱 항이 상쇄되어 $2h$로 나누면 $O(h^2)$가 남습니다."
+        "misconceptions": [null, "sum-vs-diff-taylor-mixup", "wrong-order-cancellation"],
+        "explain": "$f(x+h)-f(x-h)=2hf'(x)+\\frac{h^3}{3}f'''(x)+\\cdots$에서 $h^2$ 항이 사라지고 $2h$로 나누면 $O(h^2)$가 남습니다."
       }
     },
     {
       "id": "mat-vec",
-      "name": "행렬-벡터 곱과 선형계 표현",
+      "name": "연립방정식의 행렬 조립",
       "layer": "math_base",
-      "prereqs": [],
+      "prereqs": ["mat-mul"],
       "probe": {
-        "prompt": "연립방정식 $2T_1 - T_2 = 20$과 $-T_1 + 2T_2 = 30$을 $A\\mathbf{T}=\\mathbf{b}$로 적을 때, 행렬 $A$의 첫째 행은 무엇일까요?",
+        "kind": "mcq",
+        "skill": "compute",
+        "prompt": "$2T_1 - T_2 = 20$, $-T_1 + 2T_2 = 30$을 $A\\mathbf{T}=\\mathbf{b}$로 적을 때 $A$의 첫째 행과 $b_1$의 쌍은?",
         "options": [
-          "$[\\,-1,\\; 2\\,]$",
-          "$[\\,2,\\; -1\\,]$",
-          "$[\\,2,\\; 20\\,]$"
+          "$[\\,-1,\\; 2\\,]$, $b_1 = 20$",
+          "$[\\,2,\\; -1\\,]$, $b_1 = 20$",
+          "$[\\,2,\\; 20\\,]$, $b_1 = -1$"
         ],
         "correct": 1,
-        "misconceptions": [
-          "row-swap-confusion",
-          null,
-          "rhs-mixed-into-matrix"
-        ],
-        "explain": "행렬 $A$의 첫째 행에는 첫 번째 방정식의 미지수 $T_1, T_2$ 계수만 순서대로 적고, 상수항 $20$은 우변 벡터 $\\mathbf{b}$에 둡니다."
+        "misconceptions": ["row-swap-confusion", null, "rhs-mixed-into-matrix"],
+        "explain": "첫 방정식의 미지수 $T_1, T_2$ 계수 $[2, -1]$이 $A$의 첫 행, 우변 상수 $20$이 $b_1$이 됩니다."
       }
     },
     {
       "id": "eigen-mode",
-      "name": "고유값·고유벡터와 모드 분해",
+      "name": "고유값·고유벡터와 거듭제곱",
       "layer": "foundation",
-      "prereqs": [
-        "mat-vec"
-      ],
+      "prereqs": ["mat-vec"],
       "probe": {
-        "prompt": "행렬 $A$의 고유벡터 $\\mathbf{v}$(고유값 $\\lambda$)에 $A$를 $k$번 거듭 곱하면 $A^k\\mathbf{v}$는 어떻게 변할까요?",
-        "options": [
-          "매번 회전하면서 크기가 $k\\lambda$배로 늘어난다.",
-          "$k$가 커지면 $\\lambda$ 크기와 무관하게 항상 영벡터로 수렴한다.",
-          "방향은 그대로 유지되고 크기만 $\\lambda^k$배가 된다."
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "행렬 $A$의 고유벡터 $\\mathbf{v}$가 $A\\mathbf{v} = 3\\mathbf{v}$를 만족할 때, $A^3\\mathbf{v}$는 $\\mathbf{v}$의 몇 배일까요?",
+        "answer": 27,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 9, "tag": "eigen-linear-scaling" },
+          { "value": 3, "tag": "eigen-no-power-growth" }
         ],
-        "correct": 2,
-        "misconceptions": [
-          "eigen-linear-scaling",
-          "power-always-decays",
-          null
-        ],
-        "explain": "$A\\mathbf{v}=\\lambda\\mathbf{v}$를 $k$번 적용하면 $A^k\\mathbf{v}=\\lambda^k\\mathbf{v}$가 되어, 큰 $|\\lambda|$ 모드가 지수적으로 지배합니다."
+        "explain": "$A$를 한 번 곱할 때마다 고유값 $3$이 곱해지므로 $A^3\\mathbf{v} = 3^3\\mathbf{v} = 27\\mathbf{v}$입니다."
       }
     },
     {
       "id": "fdm-1d-flux",
       "name": "1D 열전도 FDM과 열유속 보존",
       "layer": "midterm",
-      "prereqs": [
-        "taylor-diff",
-        "mat-vec"
-      ],
+      "prereqs": ["taylor-diff", "mat-vec"],
       "probe": {
-        "prompt": "열전도율이 다른 두 판이 맞닿은 경계에서 단순 중앙차분 $\\frac{T_{i+1}-2T_i+T_{i-1}}{h^2}$이 깨지는 이유는 무엇일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "열전도율 $k$가 다른 두 층의 경계면에서 단순 중앙차분 $\\frac{T_{i+1}-2T_i+T_{i-1}}{h^2}$ 대신 세워야 할 조건은?",
         "options": [
-          "경계에서 열전도율이 불연속이면 온도 기울기도 꺾여 불연속이 되고, 대신 양쪽 열유속 $-k\\frac{dT}{dx}$가 같아야 하기 때문이다.",
-          "두 재료의 온도가 경계면에서 서로 다른 값으로 점프하기 때문이다.",
-          "격자 간격이 같으면 열전도율이 달라도 단순 중앙차분은 항상 정확하다."
+          "경계 양쪽의 온도 기울기 $dT/dx$가 같다",
+          "경계 양쪽의 열유속 $-k\\,dT/dx$가 같다",
+          "경계 양쪽의 열전도율 평균으로 $T$가 점프한다"
         ],
-        "correct": 0,
-        "misconceptions": [
-          null,
-          "temp-jumps-at-interface",
-          "k-jump-does-not-affect-stencil"
-        ],
-        "explain": "접촉 저항이 없으면 온도는 연속이지만 기울기가 꺾입니다. 따라서 양쪽 면의 열유속 보존으로 식을 세워야 합니다."
+        "correct": 1,
+        "misconceptions": ["slope-continuous-across-k-jump", null, "temp-jumps-at-interface"],
+        "explain": "접촉 저항이 없으면 경계에서 온도는 연속이지만 기울기가 꺾이고, 양쪽 열유속 $-k\\,dT/dx$가 보존됩니다."
       }
     },
     {
       "id": "inv-power",
       "name": "Inverse Power Method와 최소 고유값",
       "layer": "midterm",
-      "prereqs": [
-        "eigen-mode"
-      ],
+      "prereqs": ["eigen-mode"],
       "probe": {
-        "prompt": "Inverse Power Method가 행렬 $A$의 절댓값이 가장 작은 고유값을 골라내는 이유는 무엇일까요?",
-        "options": [
-          "역행렬은 원래 행렬과 고유값의 크기가 같고 부호만 반대이기 때문이다.",
-          "$A^{-1}$의 고유값은 $1/\\lambda$이므로 원래 가장 작던 $|\\lambda|$의 역수가 가장 커져 거듭 곱할수록 지배하기 때문이다.",
-          "반복할 때마다 가장 큰 고유값을 수동으로 빼기 때문이다."
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "행렬 $A$의 고유값이 $0.5,\\; 2,\\; 5$일 때, 역행렬 $A^{-1}$의 **가장 큰** 고유값은 얼마일까요?",
+        "answer": 2,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 5, "tag": "inverse-keeps-largest-eigenvalue" },
+          { "value": 0.2, "tag": "inverted-wrong-end" }
         ],
-        "correct": 1,
-        "misconceptions": [
-          "inverse-flips-sign-only",
-          null,
-          "manual-deflation-assumption"
-        ],
-        "explain": "$A\\mathbf{v}=\\lambda\\mathbf{v}$이면 $A^{-1}\\mathbf{v}=\\frac{1}{\\lambda}\\mathbf{v}$이므로 최소 $|\\lambda|$가 $A^{-1}$의 최대 고유값이 됩니다."
+        "explain": "$A^{-1}$의 고유값은 $1/\\lambda$인 $2,\\; 0.5,\\; 0.2$이므로 원래 최소 고유값 $0.5$의 역수 $2$가 지배합니다."
       }
     },
     {
       "id": "pde-2d-box",
-      "name": "2D 열전도 스텐실과 중성자 Box Scheme",
+      "name": "2D 5점 스텐실과 Box Scheme",
       "layer": "target",
-      "prereqs": [
-        "fdm-1d-flux",
-        "inv-power"
-      ],
+      "prereqs": ["fdm-1d-flux", "inv-power"],
       "probe": {
-        "prompt": "2D 균일 격자 5점 스텐실에서 중심 절점 $(i,j)$의 대각 계수는 이웃 네 방향 계수 크기와 어떤 관계를 가질까요?",
-        "options": [
-          "항상 상수 $4$로 고정되며 격자 가로·세로 비율과 무관하다.",
-          "네 이웃 계수의 평균값과 같다.",
-          "상하좌우 네 이웃 면의 전도 계수 크기를 모두 더한 값(흡수항 포함 시 그 이상)이 된다."
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "2D 직사각형 격자에서 중심점과 좌·우 이웃의 결합계수가 각각 $1$, 위·아래 이웃의 결합계수가 각각 $4$일 때(흡수항 $0$), 중심점 대각 계수는?",
+        "answer": 10,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 4, "tag": "diagonal-always-four" },
+          { "value": 5, "tag": "summed-two-directions-only" }
         ],
-        "correct": 2,
-        "misconceptions": [
-          "diagonal-always-four",
-          "diagonal-is-neighbor-average",
-          null
-        ],
-        "explain": "검사체적의 네 면을 통한 순유출 균형에서 중심 계수는 네 면 결합 계수의 합(중성자 확산에서는 흡수항까지 합)이 됩니다."
+        "explain": "중심 대각 계수는 네 이웃 면 결합계수의 합 $1 + 1 + 4 + 4 = 10$입니다."
       }
     },
     {
       "id": "pde-time-stability",
       "name": "시간의존 PDE 안정성(FTCS vs 음해법)",
       "layer": "target",
-      "prereqs": [
-        "fdm-1d-flux"
-      ],
+      "prereqs": ["fdm-1d-flux"],
       "probe": {
-        "prompt": "1D 열전도 양해법(FTCS)에서 확산수 $r=\\alpha\\Delta t/h^2$가 $1/2$을 넘으면 해가 진동·폭발하는 직접적 원인은 무엇일까요?",
-        "options": [
-          "현재 중심 온도 계수 $(1-2r)$이 음수가 되어, 뜨거운 점이 다음 시각에 이웃보다 더 차갑게 역전되기 때문이다.",
-          "시간 간격이 커지면 열확산계수 $\\alpha$가 음수로 바뀌기 때문이다.",
-          "경계 온도가 자동으로 0으로 바뀌기 때문이다."
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "양해법 $T_i^{n+1} = rT_{i-1}^n + (1-2r)T_i^n + rT_{i+1}^n$에서 $r = 1$, 이웃 $0\\,^\\circ\\text{C}$, 중심 $100\\,^\\circ\\text{C}$이면 다음 중심 온도 $T_i^{n+1}$은?",
+        "answer": -100,
+        "unit": "$^\\circ\\text{C}$",
+        "placeholder": "부호 포함 숫자 입력",
+        "misconceptionValues": [
+          { "value": 100, "tag": "missed-negative-center-weight" },
+          { "value": 0, "tag": "assumed-stability-at-r1" }
         ],
-        "correct": 0,
-        "misconceptions": [
-          null,
-          "alpha-turns-negative",
-          "bc-corrupted-by-dt"
-        ],
-        "explain": "$T_i^{n+1}=rT_{i-1}^n+(1-2r)T_i^n+rT_{i+1}^n$에서 $r>1/2$이면 $1-2r<0$이 되어 가중평균 성질이 깨집니다."
+        "explain": "$1 - 2r = -1$이므로 $T_i^{n+1} = 1(0) + (-1)(100) + 1(0) = -100\\,^\\circ\\text{C}$로 역전·폭발합니다."
       }
     },
     {
       "id": "grad-dir",
-      "name": "편미분과 그래디언트 방향도함수",
+      "name": "편미분과 그래디언트 방향",
       "layer": "math_base",
-      "prereqs": [],
+      "prereqs": ["deriv-def"],
       "probe": {
-        "prompt": "2변수 함수 $f(x_1,x_2)$에서 현재 위치의 단위방향 $\\mathbf{d}$로 갈 때 순간 변화율은 $\\nabla f\\cdot\\mathbf{d}$입니다. 함수값이 가장 빨리 줄어드는 방향은 어디일까요?",
-        "options": [
-          "$+\\nabla f$ 방향",
-          "$-\\nabla f$ 방향 (내적의 코사인이 $-1$이 되는 정반대 방향)",
-          "$\\nabla f$에 수직인 등고선 접선 방향"
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "함수 $f(x_1, x_2) = x_1^2 + 3x_2^2$의 점 $(2, 1)$에서 편미분 $\\frac{\\partial f}{\\partial x_2}$의 값은 얼마일까요?",
+        "answer": 6,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 4, "tag": "differentiated-wrong-variable" },
+          { "value": 3, "tag": "dropped-power-two-in-partial" }
         ],
-        "correct": 1,
-        "misconceptions": [
-          "positive-gradient-decreases",
-          null,
-          "tangent-decreases-fastest"
-        ],
-        "explain": "$\\nabla f\\cdot\\mathbf{d}=\\|\\nabla f\\|\\cos\\theta$는 $\\theta=180^\\circ$, 곧 $-\\nabla f$ 방향에서 최솟값 $-\\|\\nabla f\\|$를 갖습니다."
+        "explain": "$x_1$을 상수 취급하면 $\\frac{\\partial f}{\\partial x_2} = 6x_2$이므로 $(2,1)$에서 $6$입니다."
       }
     },
     {
       "id": "steepest-descent",
       "name": "최급강하법과 직교 지그재그",
       "layer": "target",
-      "prereqs": [
-        "grad-dir"
-      ],
+      "prereqs": ["grad-dir"],
       "probe": {
-        "prompt": "최급강하법에서 매 걸음 직선 위 최솟점까지 정확히 이동할 때, 다음 걸음 방향이 직전 방향과 항상 직각($90^\\circ$)인 이유는 무엇일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "최급강하법에서 최적 보폭 $\\alpha_k$를 매 걸음 정확히 구할 때, 연속한 두 기울기 $\\nabla f_{k+1}$과 $\\nabla f_k$의 내적은?",
         "options": [
-          "알고리즘이 좌표축 $x_1$과 $x_2$를 번갈아 이동하도록 강제하기 때문이다.",
-          "목적함수가 2차 함수가 아니면 직교하지 않고 항상 원점으로 직진한다.",
-          "직선 위 함수 $g(\\alpha)=f(\\mathbf{x}_k-\\alpha\\nabla f_k)$의 최솟점에서 $g'(\\alpha_k)=-\\nabla f_{k+1}\\cdot\\nabla f_k=0$이기 때문이다."
+          "$-\\|\\nabla f_k\\|^2$로 음수가 된다",
+          "$0$이 되어 두 방향이 직교한다",
+          "$+\\|\\nabla f_k\\|^2$로 양수가 된다"
         ],
-        "correct": 2,
-        "misconceptions": [
-          "sd-is-coordinate-descent",
-          "nonquadratic-goes-straight",
-          null
-        ],
-        "explain": "연쇄법칙으로 $g'(\\alpha)=-\\nabla f(\\mathbf{x}_k-\\alpha\\nabla f_k)\\cdot\\nabla f_k=0$이므로 새 기울기가 직전 탐색 방향과 직교합니다."
+        "correct": 1,
+        "misconceptions": ["parallel-descent-assumption", null, "positive-inner-product"],
+        "explain": "$g(\\alpha)=f(\\mathbf{x}_k-\\alpha\\nabla f_k)$의 최솟점에서 $g'(\\alpha_k)=-\\nabla f_{k+1}\\cdot\\nabla f_k=0$입니다."
       }
     },
     {
       "id": "prob-var",
-      "name": "확률밀도·분산과 독립 합의 성질",
+      "name": "표본평균의 분산 성질",
       "layer": "math_base",
-      "prereqs": [],
+      "prereqs": ["basic-prob"],
       "probe": {
-        "prompt": "서로 독립이고 분산이 모두 $\\sigma^2$인 표본 $N$개의 평균 $\\bar{X}=\\frac{1}{N}\\sum_{i=1}^N X_i$의 분산은 얼마일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "서로 독립이고 분산이 모두 $\\sigma^2$인 표본 $N$개의 평균 $\\bar{X}=\\frac{1}{N}\\sum_{i=1}^N X_i$의 분산 $\\operatorname{Var}(\\bar{X})$는?",
         "options": [
-          "$\\sigma^2 / N$",
           "$\\sigma^2 / \\sqrt{N}$",
-          "$N\\sigma^2$"
+          "$N\\sigma^2$",
+          "$\\sigma^2 / N$"
         ],
-        "correct": 0,
-        "misconceptions": [
-          null,
-          "variance-vs-std-error-swap",
-          "average-multiplies-variance"
-        ],
-        "explain": "$\\operatorname{Var}(\\bar{X})=\\frac{1}{N^2}\\sum \\operatorname{Var}(X_i)=\\frac{N\\sigma^2}{N^2}=\\frac{\\sigma^2}{N}$이며, 여기에 제곱근을 씌운 표준오차가 $\\sigma/\\sqrt{N}$입니다."
+        "correct": 2,
+        "misconceptions": ["variance-vs-std-error-swap", "average-multiplies-variance", null],
+        "explain": "$\\operatorname{Var}(\\bar{X}) = \\frac{1}{N^2}(N\\sigma^2) = \\frac{\\sigma^2}{N}$이며, 표준오차는 여기에 제곱근을 씌운 $\\sigma/\\sqrt{N}$입니다."
       }
     },
     {
       "id": "mc-clt",
       "name": "중심극한정리와 몬테카를로 수렴 속도",
       "layer": "target",
-      "prereqs": [
-        "prob-var"
-      ],
+      "prereqs": ["prob-var"],
       "probe": {
-        "prompt": "몬테카를로 원주율 추정의 표준오차를 $1/10$로 줄이려면 무작위 점의 개수를 몇 배로 늘려야 할까요?",
-        "options": [
-          "$20$배",
-          "$100$배 (표준오차가 $1/\\sqrt{N}$에 비례하므로)",
-          "$10$배 (표준오차가 $1/N$에 비례하므로)"
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "몬테카를로 추정의 표준오차를 현재의 $1/10$로 줄이려면, 독립 표본 수 $N$을 몇 배로 늘려야 할까요?",
+        "answer": 100,
+        "unit": "배",
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 10, "tag": "linear-error-scaling" },
+          { "value": 20, "tag": "double-sample-halves-error" }
         ],
-        "correct": 1,
-        "misconceptions": [
-          "double-sample-halves-error",
-          null,
-          "linear-error-scaling"
-        ],
-        "explain": "표본평균의 표준오차는 $\\sigma/\\sqrt{N}$이므로 오차를 $10$분의 $1$로 줄이려면 $\\sqrt{N}$이 $10$배, 즉 $N$이 $100$배 필요합니다."
+        "explain": "표준오차가 $1/\\sqrt{N}$에 비례하므로 오차를 $10$분의 $1$로 줄이려면 $N$이 $10^2 = 100$배 필요합니다."
       }
     },
     {
       "id": "polar-area",
-      "name": "2차원 극좌표 면적소와 확률 변환",
+      "name": "2차원 극좌표 면적소",
       "layer": "foundation",
-      "prereqs": [
-        "prob-var"
-      ],
+      "prereqs": ["prob-var"],
       "probe": {
-        "prompt": "직교좌표 면적소 $dx\\,dy$를 극좌표 $(r,\\theta)$로 바꿀 때 $r\\,dr\\,d\\theta$처럼 반지름 $r$이 추가로 곱해지는 기하학적 이유는 무엇일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "직교좌표 면적소 $dx\\,dy$를 극좌표 $(r,\\theta)$로 변환한 식은 어느 것일까요?",
         "options": [
-          "극좌표에서는 반지름이 항상 $1$보다 커야 하기 때문이다.",
-          "각도 $\\theta$를 도(degree) 대신 라디안으로 바꿀 때 생기는 변환 상수다.",
-          "같은 각도 폭 $d\\theta$라도 원점에서 멀어질수록 호의 길이가 $r\\,d\\theta$로 길어지기 때문이다."
+          "$r\\,dr\\,d\\theta$",
+          "$dr\\,d\\theta$",
+          "$r^2\\,dr\\,d\\theta$"
         ],
-        "correct": 2,
-        "misconceptions": [
-          "radius-always-gt-one",
-          "radian-conversion-factor",
-          null
-        ],
-        "explain": "반지름 $r$에서 각도 $d\\theta$만큼 벌어진 작은 부채꼴 조각의 호 길이가 $r\\,d\\theta$, 두께가 $dr$이므로 넓이가 $r\\,dr\\,d\\theta$입니다."
+        "correct": 0,
+        "misconceptions": [null, "missing-jacobian-r", "squared-jacobian-confusion"],
+        "explain": "반지름 $r$에서 각도 폭 $d\\theta$의 호 길이가 $r\\,d\\theta$, 반지름 두께가 $dr$이므로 넓이는 $r\\,dr\\,d\\theta$입니다."
       }
     },
     {
       "id": "sampling-boxmuller",
       "name": "Inverse CDF와 Box-Muller 정규 샘플링",
       "layer": "target",
-      "prereqs": [
-        "polar-area"
-      ],
+      "prereqs": ["polar-area"],
       "probe": {
-        "prompt": "표준정규분포에서 곧바로 Inverse CDF를 쓰지 않고 Box-Muller가 2차원 극좌표로 올리는 핵심 이유는 무엇일까요?",
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "지수분포 $P_X(x)=1-e^{-\\lambda x}$를 Inverse CDF로 뽑을 때, 균일난수 $\\xi\\in(0,1)$에서 얻는 표본식은?",
         "options": [
-          "1차원 $e^{-x^2/2}$은 초등함수로 적분되지 않지만, 2차원 극좌표의 $r\\,e^{-r^2/2}\\,dr$은 치환적분으로 닫힌 해가 나오기 때문이다.",
-          "정규분포는 항상 두 개의 변수 $x, y$가 서로 종속이어야 하기 때문이다.",
-          "균일난수 하나로는 음수를 만들 수 없기 때문이다."
+          "$x = -\\lambda\\ln(1-\\xi)$",
+          "$x = \\frac{1}{\\lambda}e^{-\\xi}$",
+          "$x = -\\frac{1}{\\lambda}\\ln(1-\\xi)$"
         ],
-        "correct": 0,
-        "misconceptions": [
-          null,
-          "box-muller-outputs-dependent",
-          "uniform-cannot-produce-negatives"
-        ],
-        "explain": "면적소에서 붙은 $r$ 덕분에 $u=r^2/2$ 치환이 가능해져 반지름 누적분포 $1-e^{-r^2/2}$의 역함수 $\\sqrt{-2\\ln\\xi_1}$를 얻습니다."
+        "correct": 2,
+        "misconceptions": ["multiplied-lambda-instead-of-divide", "forgot-inverse-log", null],
+        "explain": "$1-e^{-\\lambda x}=\\xi$를 정리하면 $e^{-\\lambda x}=1-\\xi$, 양변 로그를 취해 $x=-\\frac{1}{\\lambda}\\ln(1-\\xi)$입니다."
       }
     }
   ]

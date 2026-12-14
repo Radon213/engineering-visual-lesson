@@ -2,17 +2,26 @@
 
 학습자의 사전 지식이나 중간고사 기억이 불명확한 상태에서 여러 강 분량의 수업을 바로 만들면, **이미 아는 기초를 장황하게 설명(전문성 역전 효과)**하거나 반대로 **실제로 막히는 선수 개념을 1~2문장으로 건너뛰는** 문제가 생긴다.
 
-이 절차는 **Knowledge Space Theory (KST)**의 선수 그래프(DAG)와 **BLIM 3가지 응답 갱신**(정답 · 오답 · 모름), **Half-Split + 즉각 하향 드릴**을 결합해 **10~12문항(3~4분)** 안에 학습자의 정확한 지식 경계(**Knowledge Frontier**)를 찾아낸다.
+이 절차는 **Knowledge Space Theory (KST)**의 5계층 선수 그래프(DAG)와 **BLIM + CBM 5가지 응답 갱신**(확실 정답 · 헷갈림 정답 · 헷갈림 오답 · 확실 오답 · 모름), **단답형 소계산**, **Half-Split + 즉각 하향 드릴**, **학습자 자유 메모(`learner_notes`)**를 결합해 **8~12문항(3~4분)** 안에 학습자의 정확한 지식 경계(**Knowledge Frontier**)와 구체적인 막힘 이유를 찾아낸다.
 
 > 사용자가 *"진단 없이 바로 만들어 줘"* 또는 *"1~3장은 아예 모르니 기초부터 다 쪼개 줘"*처럼 수준을 이미 명확히 지정했다면 이 단계를 강요하지 않고 바로 제작으로 들어간다.
 
-## 1. 선수 지식 그래프(`diagnostic.json`) 설계 원칙
+## 1. 선수 지식 그래프(`diagnostic.json` v2) 설계 원칙
 
-1. **4계층 DAG 분해**: 목표 시험 범위(`target`)에서 출발해 `midterm`(직전 단원) → `foundation`(핵심 학부 선수) → `math_base`(최하위 수학·물리 기초)까지 **최소 2~3단계 아래로** 선수 간선을 잇는다.
-2. **15~30초 초소형 문항(Micro-Probe)**: 긴 손계산 대신 핵심 판단 1개만 찌르는 개념 문항으로 만든다. 계산에 2분 이상 걸리면 사전 진단이 아니라 시험이 된다.
-3. **오개념 태그 연결**: 오답 보기마다 `misconceptions` 배열에 짧은 식별자(예: `"central-diff-is-first-order"`)를 붙인다(정답 자리는 `null`). 진단에서 걸린 오개념은 이후 수업의 첫 비교 그림(`hero`/`Sweep`)과 `review.prose[].misread`의 직접 표적이 된다.
-4. **“모름 / 기억 안 남” 버튼은 엔진이 자동 제공**: 보기 목록에 `"모름"`을 직접 넣지 않는다. 브라우저와 CLI가 항상 별도 버튼으로 제공해 4지선다 찍기로 인한 거짓 양성(False Positive)을 막는다.
-5. **표기 규칙**: `prompt`, `options`, `explain`, `name` 어디에도 `t_f`, `x_1`, `p^T` 같은 원시 수식 표기를 `$...$` 밖에 노출하지 않는다.
+1. **5계층 DAG 분해**: 목표 시험 범위(`target`)에서 `midterm`(직전 단원) → `foundation`(핵심 학부 선수) → `math_base`(대학 기초 수학) → `deep_base`(곱의 미분법·2×2 행렬곱·이산 분산 등 최하위 기초)까지 내려가게 설계한다.
+2. **눈치 맞추기 금지 (10~20초 단답 계산 + 균형 객관식)**:
+   - 기초·절차 노드는 찍기 확률이 사실상 0인 **숫자/분수 단답형(`kind: "short"`, `skill: "compute"`)**을 우선 사용한다. 흔한 오답 수치에는 `misconceptionValues` 태그를 붙인다.
+   - 객관식(`kind: "mcq"`)은 정답 보기만 길어지지 않도록 **모든 보기의 길이와 형식을 맞춘다** (`diagnostic.py --check`가 정답 길이 1.8배 초과 편향을 자동 차단).
+3. **확신도 기반 평가(CBM) + “모름” 버튼**:
+   - 모든 문항에서 학습자는 **`확실하게 풀었음` / `헷갈림 · 감으로 고름`** 확신도와 **`모름 / 기억 안 남`** 버튼을 선택한다.
+   - `헷갈림 + 정답`은 절대 `mastered`로 올리지 않고 `shaky`에 남겨 복습 다리를 확보하며, 직속 선수 개념도 함께 확인한다.
+   - `확실함 + 오답`은 `high_confidence_misconceptions`에 별도 기록해 수업 첫 화면에서 최우선 교정한다.
+4. **2단계 심층 기초 드릴(`needs_deeper_drill`)**:
+   - 최하위 루트 노드(`prereqs: []`)까지 `gap`으로 떨어지면 `learner-profile.json`의 `needs_deeper_drill`에 자동 표시된다. 에이전트는 해당 가지의 더 기초적인 2차 드릴(3~5문항)을 이어 가거나 완전 기초편부터 강의를 생성한다.
+5. **학습자 자유 메모(`learner_notes` · `overall_note`)**:
+   - 모든 문항과 결과 화면에서 학습자가 *"해밀토니안과 공상태 방정식이 뭔지 전혀 모르겠다"*, *"기호 뜻이 안 읽힌다"*처럼 어디서 막혔는지 말로 남길 수 있다(1탭 빠른 메모 칩 + 자유 입력).
+   - 기록된 메모는 `learner-profile.json`의 `learner_notes`와 `overall_note`에 원문 그대로 담긴다. 에이전트는 해당 단원을 쓸 때 이 메모가 지적한 용어·기호·계산 단계를 첫 문단에서 직접 풀어 주고 시작한다.
+6. **표기 규칙**: `prompt`, `options`, `explain`, `name` 어디에도 `t_f`, `x_1`, `p^T` 같은 원시 수식 표기를 `$...$` 밖에 노출하지 않는다.
 
 ## 2. 실행 방식 (모드 A / 모드 B)
 
@@ -34,17 +43,19 @@ node scripts/check-browser.cjs diagnostic.html
 
 ```sh
 python3 scripts/diagnostic.py diagnostic.json --step session.json
-python3 scripts/diagnostic.py diagnostic.json --step session.json --answer dk
+python3 scripts/diagnostic.py diagnostic.json --step session.json --answer dk --note "해밀토니안과 공상태 방정식이 뭔지 전혀 모름"
 ```
 
 ## 3. `learner-profile.json`을 커리큘럼과 수업에 반영하는 규칙
 
-| 진단 상태 | 확률 기준 | 커리큘럼 분할 | 개별 수업 본문 반영 |
+| 진단 상태 / 필드 | 기준 | 커리큘럼 분할 | 개별 수업 본문 반영 |
 |---|---|---|---|
 | **`gap` (구멍 확정)** | $P \le 0.25$ | 목표 단원 전에 **독립 선수 강의(PART 0)**로 분리 배치 | 본문(`p`)에서 처음부터 유도·시각화. `detail` 접힘 안에 숨기기 금지 |
-| **`shaky` (기억 흐릿)** | $0.25 < P < 0.85$ | 별도 강의까지는 나누지 않음 | 해당 개념 사용 직전 1~2문단 복습 다리 + `term`/`aside` |
-| **`mastered` (숙달)** | $P \ge 0.85$ | 독립 선수 강의 **생략** (전문성 역전 방지) | 바로 활용, 참고 계산만 `detail`에 선택 배치 |
-| **`misconceptions`** | 오답 보기 기록 | 관련 단원의 도입 질문에 우선 배치 | `hero` / `Sweep` 반례와 `review.prose[].misread`에 직접 반영 |
+| **`shaky` (기억 흐릿)** | $0.25 < P < 0.80$ 또는 `헷갈림+정답` | 별도 강의까지는 나누지 않음 | 해당 개념 사용 직전 1~2문단 복습 다리 + `term`/`aside` |
+| **`mastered` (숙달)** | $P \ge 0.80$ (확실) | 독립 선수 강의 **생략** (전문성 역전 방지) | 바로 활용, 참고 계산만 `detail`에 선택 배치 |
+| **`high_confidence_misconceptions`** | `확실함 + 오답` | 최우선 교정 대상으로 표시 | `hero` / `Sweep` 반례와 `review.prose[].misread` 첫머리에 직접 교정 |
+| **`learner_notes` · `overall_note`** | 학습자 직접 메모 | 막힌 이유에 맞춰 도입 순서 조정 | 학습자가 *"전혀 모르겠다"*고 적은 용어·기호를 해당 단원 첫 문단에서 물리적 의미부터 풀어 씀 |
+| **`needs_deeper_drill`** | 최하단 `deep_base` 구멍 | 2차 심층 드릴 또는 완전 기초편 배치 | 고교·1학년 미적분/행렬 기초부터 쪼개어 시작 |
 
 수업 원고를 만든 뒤 다음 명령으로 진단 구멍이 접힘(`detail`)에만 숨겨지지 않았는지 교차 점검할 수 있다.
 

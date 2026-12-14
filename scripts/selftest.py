@@ -457,38 +457,95 @@ def diagnostic_checks(work):
         raise RuntimeError('진단 시작 문항 오류')
     first_id = out1['question']['node']['id']
     out2 = json.loads(subprocess.check_output(
-        [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess), '--answer', 'dk'], cwd=work, encoding='utf8'))
+        [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess), '--answer', 'dk',
+         '--note', '개념 자체를 전혀 모르겠음', '--overall-note', '용어부터 설명해 주세요'], cwd=work, encoding='utf8'))
     if out2['done'] or out2['question']['reason'] != 'drill' or out2['question']['drillFrom'] != first_id:
         raise RuntimeError('모름 응답 뒤 하향 선수 드릴 실패')
-    # Drive to completion
+    # Drive to completion with v2 CBM (unsure correct, wrong sure, short answer, dk)
     cur = out2
-    for _ in range(15):
+    unsure_node = None
+    hc_wrong_node = None
+    for _ in range(20):
         if cur['done']:
             break
-        ans = '0' if cur['question']['step'] % 2 == 0 else 'dk'
-        cur = json.loads(subprocess.check_output(
-            [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess), '--answer', ans], cwd=work, encoding='utf8'))
+        node = cur['question']['node']
+        probe = node['probe']
+        step_n = cur['question']['step']
+        cmd = [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess)]
+        if step_n == 2:
+            # Answer correctly with --confidence unsure -> must NOT become mastered
+            unsure_node = node['id']
+            ans = str(probe['answer']) if probe.get('kind') == 'short' else str(probe['correct'])
+            cmd += ['--answer', ans, '--confidence', 'unsure']
+        elif step_n == 3:
+            # Answer wrongly with --confidence sure -> must trigger high_confidence_misconceptions
+            hc_wrong_node = node['id']
+            if probe.get('kind') == 'short':
+                mvals = probe.get('misconceptionValues') or []
+                ans = str(mvals[0]['value']) if mvals else str(float(probe['answer']) + 99)
+            else:
+                ans = str((probe['correct'] + 1) % len(probe['options']))
+            cmd += ['--answer', ans, '--confidence', 'sure']
+        elif step_n % 3 == 0:
+            ans = str(probe['answer']) if probe.get('kind') == 'short' else str(probe['correct'])
+            cmd += ['--answer', ans, '--confidence', 'sure']
+        else:
+            cmd += ['--answer', 'dk']
+        cur = json.loads(subprocess.check_output(cmd, cwd=work, encoding='utf8'))
     if not cur['done'] or 'frontier' not in cur['profile']:
         raise RuntimeError('진단 수렴 및 프로필 생성 실패')
-    # Negative DAG & probe rejection checks
+    prof = cur['profile']
+    if prof.get('version') != 2:
+        raise RuntimeError('진단 v2 프로필 버전 누락')
+    if unsure_node and prof['nodes'][unsure_node]['status'] == 'mastered':
+        raise RuntimeError('헷갈림 정답이 mastered로 잘못 승격됨')
+    if hc_wrong_node and not any(x['node'] == hc_wrong_node for x in prof.get('high_confidence_misconceptions', [])):
+        raise RuntimeError('고확신 오개념 기록 누락')
+    if not isinstance(prof.get('skill_breakdown'), dict) or not prof['skill_breakdown']:
+        raise RuntimeError('concept/compute 역량 분해 누락')
+    if not prof.get('learner_notes') or prof['learner_notes'][0]['note'] != '개념 자체를 전혀 모르겠음':
+        raise RuntimeError('학습자 문항별 자유 메모(learner_notes) 누락')
+    if prof.get('overall_note') != '용어부터 설명해 주세요':
+        raise RuntimeError('학습자 전체 추가 메모(overall_note) 누락')
+    # Verify deep_base root gap escalates to needs_deeper_drill
+    sess_dk = work / 'diag-all-dk.json'
+    c_dk = json.loads(subprocess.check_output(
+        [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess_dk)], cwd=work, encoding='utf8'))
+    for _ in range(20):
+        if c_dk['done']:
+            break
+        c_dk = json.loads(subprocess.check_output(
+            [sys.executable, '-B', str(diag_script), str(example), '--step', str(sess_dk), '--answer', 'dk'], cwd=work, encoding='utf8'))
+    if not c_dk['profile'].get('needs_deeper_drill'):
+        raise RuntimeError('최하단 선수 구멍 2차 드릴 플래그(needs_deeper_drill) 누락')
+    # Negative DAG & v2 probe rejection checks
     base = json.loads(example.read_text(encoding='utf8'))
+    mcq_idx = next(i for i, n in enumerate(base['nodes']) if n['probe'].get('kind', 'mcq') == 'mcq')
+    short_idx = next(i for i, n in enumerate(base['nodes']) if n['probe'].get('kind') == 'short')
     bad_cases = []
-    # 1. same-layer cycle
-    d = deepcopy(base); d['nodes'][0]['prereqs'] = ['mat-vec']; d['nodes'][1]['prereqs'] = ['taylor-diff']; bad_cases.append(('순환', d))
+    # 1. same-layer cycle (nodes[0] and nodes[1] are both deep_base)
+    d = deepcopy(base); d['nodes'][0]['prereqs'] = [d['nodes'][1]['id']]; d['nodes'][1]['prereqs'] = [d['nodes'][0]['id']]; bad_cases.append(('순환', d))
     # 2. layer inversion
     d = deepcopy(base); d['nodes'][0]['prereqs'] = ['pde-2d-box']; bad_cases.append(('더 높은 계층', d))
     # 3. exposed raw ASCII math
     d = deepcopy(base); d['nodes'][0]['probe']['prompt'] += ' 종료 시각 t_f에서 확인합니다.'; bad_cases.append(('그대로 노출', d))
-    # 4. non-null misconception at correct index
-    d = deepcopy(base); cidx = d['nodes'][0]['probe']['correct']; d['nodes'][0]['probe']['misconceptions'][cidx] = 'bad'; bad_cases.append(('null', d))
+    # 4. non-null misconception at correct index (on MCQ node)
+    d = deepcopy(base); cidx = d['nodes'][mcq_idx]['probe']['correct']; d['nodes'][mcq_idx]['probe']['misconceptions'][cidx] = 'bad'; bad_cases.append(('null', d))
     # 5. missing target layer
     d = deepcopy(base)
     for n in d['nodes']:
         if n['layer'] == 'target':
             n['layer'] = 'midterm'
     bad_cases.append(('target', d))
-    # 6. invalid correct index
-    d = deepcopy(base); d['nodes'][0]['probe']['correct'] = 9; bad_cases.append(('correct', d))
+    # 6. invalid correct index (on MCQ node)
+    d = deepcopy(base); d['nodes'][mcq_idx]['probe']['correct'] = 9; bad_cases.append(('correct', d))
+    # 7. MCQ length bias rejection
+    d = deepcopy(base); ci = d['nodes'][mcq_idx]['probe']['correct']
+    d['nodes'][mcq_idx]['probe']['options'] = ['아니다', '없다', '모두 같다', '변하지 않는다']
+    d['nodes'][mcq_idx]['probe']['options'][ci] = '아주 자세하고 길게 조건과 이유를 모두 설명해 놓아서 눈치로 찍을 수 있는 정답 보기입니다'
+    bad_cases.append(('길이 편향', d))
+    # 8. invalid short probe answer
+    d = deepcopy(base); d['nodes'][short_idx]['probe']['answer'] = 'not-a-number'; bad_cases.append(('숫자', d))
     bad_file = work / 'bad-diag.json'
     for reason, obj in bad_cases:
         bad_file.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf8')

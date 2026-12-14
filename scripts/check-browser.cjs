@@ -78,21 +78,46 @@ try{
         };
         await checkDg('진단 초기 화면');
         if(width===320||width===1280){
-          // Trigger downward drill via "모름" and drive to completion
-          let sawDrill=false;
+          // Trigger downward drill via "모름", test short-answer + unsure confidence toggle, and drive to completion
+          let sawDrill=false, sawUnsureCorrect=false, sawShort=false;
           for(let step=0;step<25;step++){
             const st=await page.evaluate(()=>window.__DIAGNOSTIC__.getState());
             if(st.done)break;
             if(await page.locator('.dg-drill-banner').count())sawDrill=true;
-            if(step===0){await page.click('.dg-dk-btn')}
-            else if(step%2===1){await page.locator('.dg-opt').nth(st.next.node.probe.correct).click();await page.click('.dg-next-btn')}
-            else{await page.click('.dg-dk-btn')}
+            const probe=st.next.node.probe;
+            if(step===0){
+              await page.fill('#dg-note-field','개념 자체를 전혀 모르겠음');
+              await page.click('.dg-dk-btn');
+            }
+            else if(step%2===1){
+              if(step===1){
+                await page.click('.dg-conf-btn.is-unsure');
+                sawUnsureCorrect=true;
+              }
+              if(probe.kind==='short'){
+                sawShort=true;
+                await page.fill('.dg-short-input',String(probe.answer));
+                await page.click('.dg-short-form button[type="submit"]');
+              }else{
+                await page.locator('.dg-opt').nth(probe.correct).click();
+              }
+              await page.click('.dg-next-btn');
+            }else{
+              await page.click('.dg-dk-btn');
+            }
           }
           assert.ok(sawDrill,`${path.basename(file)} 하향 선수 드릴 배너 미표시`);
+          assert.ok(sawUnsureCorrect,`${path.basename(file)} 확신도(헷갈림) 토글 미확인`);
           await page.locator('.dg-map').waitFor();
+          await page.fill('#dg-overall-note','기초 용어부터 천천히 설명 부탁');
           await checkDg('진단 결과 화면');
           const prof=await page.evaluate(()=>window.__DIAGNOSTIC__.getState().profile);
-          assert.ok(prof&&prof.nodes&&Array.isArray(prof.frontier),`${path.basename(file)} learner-profile 생성 오류`);
+          assert.ok(prof&&prof.version===2&&prof.nodes&&Array.isArray(prof.frontier),`${path.basename(file)} learner-profile v2 생성 오류`);
+          assert.ok(Array.isArray(prof.needs_deeper_drill)&&Array.isArray(prof.high_confidence_misconceptions),`${path.basename(file)} v2 필드 누락`);
+          assert.ok(Array.isArray(prof.learner_notes)&&prof.learner_notes.length===1&&prof.overall_note==='기초 용어부터 천천히 설명 부탁',`${path.basename(file)} 학습자 자유 메모 누락`);
+          const unsureNode=prof.history.find(h=>h.outcome==='correct_unsure')?.node;
+          if(unsureNode)assert.notEqual(prof.nodes[unsureNode].status,'mastered',`${path.basename(file)} 헷갈림 정답이 mastered로 승격됨`);
+          console.log(path.basename(file),width+'px · 진단 v2 완료 · 문항',prof.answered,'개 · 단답확인',sawShort?'O':'-');
         }
         assert.deepEqual(errors,[]);
         await page.close();
