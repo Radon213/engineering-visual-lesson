@@ -495,8 +495,11 @@ def diagnostic_checks(work):
     if not cur['done'] or 'frontier' not in cur['profile']:
         raise RuntimeError('진단 수렴 및 프로필 생성 실패')
     prof = cur['profile']
-    if prof.get('version') != 2:
-        raise RuntimeError('진단 v2 프로필 버전 누락')
+    if prof.get('version') != 3 or prof.get('engine') != 'junction-tree':
+        raise RuntimeError('진단 v3 프로필 버전/엔진 정보 누락')
+    cov = prof.get('coverage', {})
+    if cov.get('tracks_covered') != cov.get('tracks_total') or cov.get('tracks_total', 0) < 3:
+        raise RuntimeError(f'전 트랙 직접 커버리지 미달: {cov}')
     if unsure_node and prof['nodes'][unsure_node]['status'] == 'mastered':
         raise RuntimeError('헷갈림 정답이 mastered로 잘못 승격됨')
     if hc_wrong_node and not any(x['node'] == hc_wrong_node for x in prof.get('high_confidence_misconceptions', [])):
@@ -546,6 +549,10 @@ def diagnostic_checks(work):
     bad_cases.append(('길이 편향', d))
     # 8. invalid short probe answer
     d = deepcopy(base); d['nodes'][short_idx]['probe']['answer'] = 'not-a-number'; bad_cases.append(('숫자', d))
+    # 9. duplicate hard + soft prereq overlap
+    d = deepcopy(base); d['nodes'][3]['softPrereqs'] = list(d['nodes'][3]['prereqs']); bad_cases.append(('중복', d))
+    # 10. undeclared track id
+    d = deepcopy(base); d['nodes'][0]['track'] = 'missing-track'; bad_cases.append(('알 수 없는 track', d))
     bad_file = work / 'bad-diag.json'
     for reason, obj in bad_cases:
         bad_file.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf8')

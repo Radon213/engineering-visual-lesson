@@ -1,305 +1,319 @@
 {
-  "diagnostic": 2,
-  "course": "공학수치해석특론 기말고사 사전 진단",
-  "title": "어디서부터 시작하면 가장 빠를까요?",
-  "intro": "감으로 고른 문제는 ‘헷갈림’, 잘 모르는 문제는 ‘모름’을 눌러 주세요. 막힌 개념이 나오면 최하위 기초 수학까지 자동으로 타고 내려가 정확한 출발점을 찾습니다.",
-  "maxQuestions": 12,
+  "diagnostic": 3,
+  "course": "공학수치해석특론 기말고사 전범위 사전 진단",
+  "title": "수치해석 기말 범위, 어디부터 시작할까요?",
+  "intro": "3개 핵심 트랙(시간적분·ODE 안정성, 선형대수·2D PDE, 확률·최적화)을 모두 직접 점검하고, 막힌 개념은 최하위 기초까지 이진탐색으로 정확히 찾아냅니다.",
+  "maxQuestions": 13,
+  "thoroughMaxQuestions": 16,
+  "tracks": [
+    { "id": "ode-time", "name": "미분·시간적분·ODE 안정성" },
+    { "id": "linalg-pde", "name": "선형대수·고유값·2D PDE" },
+    { "id": "prob-opt", "name": "확률·분포·근사 최적화" }
+  ],
   "nodes": [
     {
       "id": "deriv-def",
-      "name": "1변수 미분과 도함수 계산",
+      "name": "도함수와 접선 기울기",
       "layer": "deep_base",
+      "track": "ode-time",
       "prereqs": [],
       "probe": {
         "kind": "short",
         "skill": "compute",
-        "prompt": "함수 $f(x) = x^3 - 2x$의 도함수 $f'(x)$에 $x = 2$를 대입한 값은 얼마일까요?",
+        "prompt": "$f(x) = x^3 - 2x$일 때, $x = 2$에서의 미분계수 $f'(2)$는 얼마일까요?",
         "answer": 10,
-        "placeholder": "숫자 입력 (예: 10)",
+        "placeholder": "숫자 입력",
         "misconceptionValues": [
-          { "value": 4, "tag": "dropped-exponent-factor" },
-          { "value": 12, "tag": "forgot-linear-term" }
+          { "value": 4, "tag": "evaluated-f-instead-of-fprime" },
+          { "value": 12, "tag": "forgot-linear-term-derivative" }
         ],
         "explain": "$f'(x) = 3x^2 - 2$이므로 $x=2$에서 $3(4) - 2 = 10$입니다."
       }
     },
     {
       "id": "mat-mul",
-      "name": "2×2 행렬과 벡터의 곱",
+      "name": "2×2 행렬과 벡터 곱",
       "layer": "deep_base",
+      "track": "linalg-pde",
       "prereqs": [],
       "probe": {
         "kind": "short",
         "skill": "compute",
-        "prompt": "$A = \\begin{bmatrix} 2 & -1 \\\\ -1 & 2 \\end{bmatrix}$, $\\mathbf{x} = \\begin{bmatrix} 3 \\\\ 1 \\end{bmatrix}$일 때 곱 $A\\mathbf{x}$의 **첫째 성분**은 얼마일까요?",
-        "answer": 5,
+        "prompt": "$A = \\begin{bmatrix} 3 & -1 \\\\ 2 & 1 \\end{bmatrix}$, $\\mathbf{x} = \\begin{bmatrix} 2 \\\\ 4 \\end{bmatrix}$일 때 벡터 $A\\mathbf{x}$의 **첫째 성분**은 얼마일까요?",
+        "answer": 2,
         "placeholder": "숫자 입력",
         "misconceptionValues": [
-          { "value": 7, "tag": "matrix-mul-sign-error" },
-          { "value": 6, "tag": "ignored-second-column" }
+          { "value": 10, "tag": "matmul-sign-error" },
+          { "value": 8, "tag": "read-second-row" }
         ],
-        "explain": "첫째 행 $[2,\\,-1]$과 벡터 $[3,\\,1]^T$의 내적은 $2\\times 3 + (-1)\\times 1 = 5$입니다."
+        "explain": "첫 행 $[3, -1]$과 $[2, 4]^T$의 내적은 $3(2) + (-1)(4) = 2$입니다."
       }
     },
     {
       "id": "basic-prob",
-      "name": "이산 평균과 분산 계산",
+      "name": "이산 확률변수의 기댓값",
       "layer": "deep_base",
+      "track": "prob-opt",
       "prereqs": [],
       "probe": {
         "kind": "short",
         "skill": "compute",
-        "prompt": "확률변수 $X$가 값 $2$와 $6$을 각각 같은 확률 $1/2$로 가질 때, 모분산 $\\sigma^2$는 얼마일까요?",
-        "answer": 4,
+        "prompt": "확률변수 $X$가 값 $0$을 확률 $\\frac{1}{2}$, 값 $4$를 확률 $\\frac{1}{2}$로 가질 때 기댓값 $E[X]$는 얼마일까요?",
+        "answer": 2,
         "placeholder": "숫자 입력",
         "misconceptionValues": [
-          { "value": 2, "tag": "std-dev-instead-of-variance" },
-          { "value": 8, "tag": "forgot-divide-by-n" }
+          { "value": 4, "tag": "summed-values-without-probabilities" }
         ],
-        "explain": "평균이 $\\mu=4$이므로 편차 제곱의 평균은 $\\frac{(2-4)^2 + (6-4)^2}{2} = 4$입니다."
+        "explain": "$E[X] = 0\\cdot\\frac{1}{2} + 4\\cdot\\frac{1}{2} = 2$입니다."
       }
     },
     {
       "id": "taylor-diff",
-      "name": "테일러 전개와 중앙차분 오차",
+      "name": "Taylor 전개와 차분 근사",
       "layer": "math_base",
+      "track": "ode-time",
       "prereqs": ["deriv-def"],
       "probe": {
         "kind": "mcq",
         "skill": "concept",
-        "prompt": "중앙차분 $\\frac{f(x+h)-f(x-h)}{2h}$의 절단오차가 $O(h^2)$이 되는 직접적 이유는 무엇일까요?",
-        "options": [
-          "$f(x+h)-f(x-h)$에서 $h^2$ 항이 상쇄되고 $h^3$ 항을 $2h$로 나누기 때문",
-          "$f(x+h)+f(x-h)$에서 $h$ 항이 상쇄되고 $h^2$ 항을 $2h$로 나누기 때문",
-          "$f(x+h)-f(x-h)$에서 $h^3$ 항이 상쇄되고 $h^4$ 항을 $2h$로 나누기 때문"
-        ],
-        "correct": 0,
-        "misconceptions": [null, "sum-vs-diff-taylor-mixup", "wrong-order-cancellation"],
-        "explain": "$f(x+h)-f(x-h)=2hf'(x)+\\frac{h^3}{3}f'''(x)+\\cdots$에서 $h^2$ 항이 사라지고 $2h$로 나누면 $O(h^2)$가 남습니다."
+        "prompt": "$f'(x)$를 중심 차분 $\\frac{f(x+h)-f(x-h)}{2h}$로 근사할 때 절단 오차의 차수는?",
+        "options": ["$O(h)$", "$O(h^2)$", "$O(h^3)$", "$O(h^4)$"],
+        "correct": 1,
+        "misconceptions": ["confused-forward-with-central", null, "overestimated-central-order", "confused-central-with-rk4"],
+        "explain": "양쪽 Taylor 전개를 빼면 $h^2$항이 상쇄되고 $h^3$항을 $2h$로 나누어 $O(h^2)$가 됩니다."
       }
     },
     {
       "id": "mat-vec",
-      "name": "연립방정식의 행렬 조립",
+      "name": "행렬 연립방정식과 대각지배",
       "layer": "math_base",
+      "track": "linalg-pde",
       "prereqs": ["mat-mul"],
       "probe": {
-        "kind": "mcq",
-        "skill": "compute",
-        "prompt": "$2T_1 - T_2 = 20$, $-T_1 + 2T_2 = 30$을 $A\\mathbf{T}=\\mathbf{b}$로 적을 때 $A$의 첫째 행과 $b_1$의 쌍은?",
-        "options": [
-          "$[\\,-1,\\; 2\\,]$, $b_1 = 20$",
-          "$[\\,2,\\; -1\\,]$, $b_1 = 20$",
-          "$[\\,2,\\; 20\\,]$, $b_1 = -1$"
-        ],
-        "correct": 1,
-        "misconceptions": ["row-swap-confusion", null, "rhs-mixed-into-matrix"],
-        "explain": "첫 방정식의 미지수 $T_1, T_2$ 계수 $[2, -1]$이 $A$의 첫 행, 우변 상수 $20$이 $b_1$이 됩니다."
-      }
-    },
-    {
-      "id": "eigen-mode",
-      "name": "고유값·고유벡터와 거듭제곱",
-      "layer": "foundation",
-      "prereqs": ["mat-vec"],
-      "probe": {
         "kind": "short",
         "skill": "compute",
-        "prompt": "행렬 $A$의 고유벡터 $\\mathbf{v}$가 $A\\mathbf{v} = 3\\mathbf{v}$를 만족할 때, $A^3\\mathbf{v}$는 $\\mathbf{v}$의 몇 배일까요?",
-        "answer": 27,
+        "prompt": "대각 행렬 $D = \\begin{bmatrix} 2 & 0 \\\\ 0 & 4 \\end{bmatrix}$에 대해 $D\\mathbf{x} = \\begin{bmatrix} 6 \\\\ 8 \\end{bmatrix}$을 풀면 $x_1 + x_2$는 얼마일까요?",
+        "answer": 5,
         "placeholder": "숫자 입력",
         "misconceptionValues": [
-          { "value": 9, "tag": "eigen-linear-scaling" },
-          { "value": 3, "tag": "eigen-no-power-growth" }
+          { "value": 14, "tag": "forgot-divide-by-diagonal" }
         ],
-        "explain": "$A$를 한 번 곱할 때마다 고유값 $3$이 곱해지므로 $A^3\\mathbf{v} = 3^3\\mathbf{v} = 27\\mathbf{v}$입니다."
-      }
-    },
-    {
-      "id": "fdm-1d-flux",
-      "name": "1D 열전도 FDM과 열유속 보존",
-      "layer": "midterm",
-      "prereqs": ["taylor-diff", "mat-vec"],
-      "probe": {
-        "kind": "mcq",
-        "skill": "concept",
-        "prompt": "열전도율 $k$가 다른 두 층의 경계면에서 단순 중앙차분 $\\frac{T_{i+1}-2T_i+T_{i-1}}{h^2}$ 대신 세워야 할 조건은?",
-        "options": [
-          "경계 양쪽의 온도 기울기 $dT/dx$가 같다",
-          "경계 양쪽의 열유속 $-k\\,dT/dx$가 같다",
-          "경계 양쪽의 열전도율 평균으로 $T$가 점프한다"
-        ],
-        "correct": 1,
-        "misconceptions": ["slope-continuous-across-k-jump", null, "temp-jumps-at-interface"],
-        "explain": "접촉 저항이 없으면 경계에서 온도는 연속이지만 기울기가 꺾이고, 양쪽 열유속 $-k\\,dT/dx$가 보존됩니다."
-      }
-    },
-    {
-      "id": "inv-power",
-      "name": "Inverse Power Method와 최소 고유값",
-      "layer": "midterm",
-      "prereqs": ["eigen-mode"],
-      "probe": {
-        "kind": "short",
-        "skill": "compute",
-        "prompt": "행렬 $A$의 고유값이 $0.5,\\; 2,\\; 5$일 때, 역행렬 $A^{-1}$의 **가장 큰** 고유값은 얼마일까요?",
-        "answer": 2,
-        "placeholder": "숫자 입력",
-        "misconceptionValues": [
-          { "value": 5, "tag": "inverse-keeps-largest-eigenvalue" },
-          { "value": 0.2, "tag": "inverted-wrong-end" }
-        ],
-        "explain": "$A^{-1}$의 고유값은 $1/\\lambda$인 $2,\\; 0.5,\\; 0.2$이므로 원래 최소 고유값 $0.5$의 역수 $2$가 지배합니다."
-      }
-    },
-    {
-      "id": "pde-2d-box",
-      "name": "2D 5점 스텐실과 Box Scheme",
-      "layer": "target",
-      "prereqs": ["fdm-1d-flux", "inv-power"],
-      "probe": {
-        "kind": "short",
-        "skill": "compute",
-        "prompt": "2D 직사각형 격자에서 중심점과 좌·우 이웃의 결합계수가 각각 $1$, 위·아래 이웃의 결합계수가 각각 $4$일 때(흡수항 $0$), 중심점 대각 계수는?",
-        "answer": 10,
-        "placeholder": "숫자 입력",
-        "misconceptionValues": [
-          { "value": 4, "tag": "diagonal-always-four" },
-          { "value": 5, "tag": "summed-two-directions-only" }
-        ],
-        "explain": "중심 대각 계수는 네 이웃 면 결합계수의 합 $1 + 1 + 4 + 4 = 10$입니다."
-      }
-    },
-    {
-      "id": "pde-time-stability",
-      "name": "시간의존 PDE 안정성(FTCS vs 음해법)",
-      "layer": "target",
-      "prereqs": ["fdm-1d-flux"],
-      "probe": {
-        "kind": "short",
-        "skill": "compute",
-        "prompt": "양해법 $T_i^{n+1} = rT_{i-1}^n + (1-2r)T_i^n + rT_{i+1}^n$에서 $r = 1$, 이웃 $0\\,^\\circ\\text{C}$, 중심 $100\\,^\\circ\\text{C}$이면 다음 중심 온도 $T_i^{n+1}$은?",
-        "answer": -100,
-        "unit": "$^\\circ\\text{C}$",
-        "placeholder": "부호 포함 숫자 입력",
-        "misconceptionValues": [
-          { "value": 100, "tag": "missed-negative-center-weight" },
-          { "value": 0, "tag": "assumed-stability-at-r1" }
-        ],
-        "explain": "$1 - 2r = -1$이므로 $T_i^{n+1} = 1(0) + (-1)(100) + 1(0) = -100\\,^\\circ\\text{C}$로 역전·폭발합니다."
-      }
-    },
-    {
-      "id": "grad-dir",
-      "name": "편미분과 그래디언트 방향",
-      "layer": "math_base",
-      "prereqs": ["deriv-def"],
-      "probe": {
-        "kind": "short",
-        "skill": "compute",
-        "prompt": "함수 $f(x_1, x_2) = x_1^2 + 3x_2^2$의 점 $(2, 1)$에서 편미분 $\\frac{\\partial f}{\\partial x_2}$의 값은 얼마일까요?",
-        "answer": 6,
-        "placeholder": "숫자 입력",
-        "misconceptionValues": [
-          { "value": 4, "tag": "differentiated-wrong-variable" },
-          { "value": 3, "tag": "dropped-power-two-in-partial" }
-        ],
-        "explain": "$x_1$을 상수 취급하면 $\\frac{\\partial f}{\\partial x_2} = 6x_2$이므로 $(2,1)$에서 $6$입니다."
-      }
-    },
-    {
-      "id": "steepest-descent",
-      "name": "최급강하법과 직교 지그재그",
-      "layer": "target",
-      "prereqs": ["grad-dir"],
-      "probe": {
-        "kind": "mcq",
-        "skill": "concept",
-        "prompt": "최급강하법에서 최적 보폭 $\\alpha_k$를 매 걸음 정확히 구할 때, 연속한 두 기울기 $\\nabla f_{k+1}$과 $\\nabla f_k$의 내적은?",
-        "options": [
-          "$-\\|\\nabla f_k\\|^2$로 음수가 된다",
-          "$0$이 되어 두 방향이 직교한다",
-          "$+\\|\\nabla f_k\\|^2$로 양수가 된다"
-        ],
-        "correct": 1,
-        "misconceptions": ["parallel-descent-assumption", null, "positive-inner-product"],
-        "explain": "$g(\\alpha)=f(\\mathbf{x}_k-\\alpha\\nabla f_k)$의 최솟점에서 $g'(\\alpha_k)=-\\nabla f_{k+1}\\cdot\\nabla f_k=0$입니다."
+        "explain": "$x_1 = 6/2 = 3$, $x_2 = 8/4 = 2$이므로 $x_1 + x_2 = 5$입니다."
       }
     },
     {
       "id": "prob-var",
-      "name": "표본평균의 분산 성질",
+      "name": "기댓값과 분산의 선형성",
       "layer": "math_base",
+      "track": "prob-opt",
       "prereqs": ["basic-prob"],
       "probe": {
-        "kind": "mcq",
-        "skill": "concept",
-        "prompt": "서로 독립이고 분산이 모두 $\\sigma^2$인 표본 $N$개의 평균 $\\bar{X}=\\frac{1}{N}\\sum_{i=1}^N X_i$의 분산 $\\operatorname{Var}(\\bar{X})$는?",
-        "options": [
-          "$\\sigma^2 / \\sqrt{N}$",
-          "$N\\sigma^2$",
-          "$\\sigma^2 / N$"
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "$\\mathrm{Var}(X) = 4$일 때, 상수배한 확률변수 $3X + 5$의 분산 $\\mathrm{Var}(3X + 5)$는 얼마일까요?",
+        "answer": 36,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 12, "tag": "variance-linear-scaling-error" },
+          { "value": 41, "tag": "variance-shift-added" }
         ],
-        "correct": 2,
-        "misconceptions": ["variance-vs-std-error-swap", "average-multiplies-variance", null],
-        "explain": "$\\operatorname{Var}(\\bar{X}) = \\frac{1}{N^2}(N\\sigma^2) = \\frac{\\sigma^2}{N}$이며, 표준오차는 여기에 제곱근을 씌운 $\\sigma/\\sqrt{N}$입니다."
+        "explain": "상수 $+5$는 분산을 바꾸지 않고, 배수 $3$은 제곱($3^2=9$)으로 곱해지므로 $9 \\times 4 = 36$입니다."
       }
     },
     {
-      "id": "mc-clt",
-      "name": "중심극한정리와 몬테카를로 수렴 속도",
-      "layer": "target",
+      "id": "ode-euler",
+      "name": "전진 오일러법 한 스텝 계산",
+      "layer": "foundation",
+      "track": "ode-time",
+      "prereqs": ["taylor-diff"],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "$y' = -2y$, $y_0 = 1$, 스텝 크기 $h = 0.5$일 때 전진 오일러법 $y_1 = y_0 + h f(t_0, y_0)$의 값 $y_1$은?",
+        "answer": 0,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 2, "tag": "euler-sign-flip" },
+          { "value": 0.5, "tag": "forgot-coeff-in-euler" }
+        ],
+        "explain": "$y_1 = 1 + 0.5\\times(-2\\times 1) = 0$입니다."
+      }
+    },
+    {
+      "id": "eigen-mode",
+      "name": "고유값과 고유벡터",
+      "layer": "foundation",
+      "track": "linalg-pde",
+      "prereqs": ["mat-vec"],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "행렬 $A = \\begin{bmatrix} 3 & 0 \\\\ 0 & -2 \\end{bmatrix}$의 가장 큰 고유값과 가장 작은 고유값의 **합**은 얼마일까요?",
+        "answer": 1,
+        "placeholder": "숫자 입력",
+        "misconceptionValues": [
+          { "value": 5, "tag": "ignored-negative-eigenvalue-sign" },
+          { "value": -6, "tag": "multiplied-eigenvalues-instead-of-sum" }
+        ],
+        "explain": "대각 행렬의 고유값은 대각 성분 그대로 $3$과 $-2$이므로 합은 $1$입니다."
+      }
+    },
+    {
+      "id": "gaussian-pdf",
+      "name": "정규분포와 표준화 $z$-점수",
+      "layer": "foundation",
+      "track": "prob-opt",
       "prereqs": ["prob-var"],
       "probe": {
         "kind": "short",
         "skill": "compute",
-        "prompt": "몬테카를로 추정의 표준오차를 현재의 $1/10$로 줄이려면, 독립 표본 수 $N$을 몇 배로 늘려야 할까요?",
-        "answer": 100,
-        "unit": "배",
-        "placeholder": "숫자 입력",
+        "prompt": "평균 $\\mu = 10$, 표준편차 $\\sigma = 2$인 정규분포에서 관측값 $x = 13$의 표준화 점수 $z = \\frac{x-\\mu}{\\sigma}$는?",
+        "answer": 1.5,
+        "placeholder": "소수 또는 분수 (예: 1.5, 3/2)",
         "misconceptionValues": [
-          { "value": 10, "tag": "linear-error-scaling" },
-          { "value": 20, "tag": "double-sample-halves-error" }
+          { "value": 3, "tag": "forgot-divide-by-sigma" },
+          { "value": 0.75, "tag": "divided-by-variance-instead-of-sigma" }
         ],
-        "explain": "표준오차가 $1/\\sqrt{N}$에 비례하므로 오차를 $10$분의 $1$로 줄이려면 $N$이 $10^2 = 100$배 필요합니다."
+        "explain": "$z = (13 - 10) / 2 = 1.5$입니다."
       }
     },
     {
-      "id": "polar-area",
-      "name": "2차원 극좌표 면적소",
-      "layer": "foundation",
-      "prereqs": ["prob-var"],
+      "id": "rk-stability",
+      "name": "시간적분 증폭인자와 안정성",
+      "layer": "midterm",
+      "track": "ode-time",
+      "prereqs": ["ode-euler"],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "$y' = -4y$에 전진 오일러법을 쓸 때 수치해가 발산하지 않는 최대 스텝 크기 $h_{\\max}$는 얼마일까요? (조건 $|1 + \\lambda h| \\le 1$)",
+        "answer": 0.5,
+        "placeholder": "소수 또는 분수 (예: 0.5, 1/2)",
+        "misconceptionValues": [
+          { "value": 0.25, "tag": "used-1-instead-of-2-in-stability" },
+          { "value": 2, "tag": "forgot-divide-by-lambda" }
+        ],
+        "explain": "$|1 - 4h| \\le 1$에서 $0 \\le 4h \\le 2$, 곧 $h_{\\max} = 2/4 = 0.5$입니다."
+      }
+    },
+    {
+      "id": "fdm-1d",
+      "name": "1차원 이산화와 삼대각 행렬",
+      "layer": "midterm",
+      "track": "linalg-pde",
+      "prereqs": ["taylor-diff", "mat-vec"],
       "probe": {
         "kind": "mcq",
         "skill": "concept",
-        "prompt": "직교좌표 면적소 $dx\\,dy$를 극좌표 $(r,\\theta)$로 변환한 식은 어느 것일까요?",
+        "prompt": "$u''(x_i) \\approx \\frac{u_{i-1}-2u_i+u_{i+1}}{h^2}$를 내부 격자점마다 세우면 계수 행렬이 띠행렬이 되는 이유는?",
         "options": [
-          "$r\\,dr\\,d\\theta$",
-          "$dr\\,d\\theta$",
-          "$r^2\\,dr\\,d\\theta$"
+          "경계값을 모두 $0$으로 고정하기 때문이다",
+          "각 식이 자기 자신과 바로 양옆 격자점만 묶기 때문이다",
+          "격자 간격 $h$를 무조건 $1$로 고정하기 때문이다"
+        ],
+        "correct": 1,
+        "misconceptions": ["confused-bc-with-sparsity", null, "confused-step-size-with-sparsity"],
+        "explain": "3점 스텐실은 행마다 주대각선과 양옆 대각선 원소 3개만 $0$이 아니므로 삼대각 행렬이 됩니다."
+      }
+    },
+    {
+      "id": "stiff-implicit",
+      "name": "Stiff ODE와 음함수 시간적분",
+      "layer": "target",
+      "track": "ode-time",
+      "prereqs": ["rk-stability"],
+      "softPrereqs": ["eigen-mode"],
+      "probe": {
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "감쇠 속도가 매우 다른 강성(Stiff) 시스템에서 후진 오일러법이 전진 오일러법보다 유리한 이유는?",
+        "options": [
+          "절단 오차 차수가 $O(h^4)$로 훨씬 높기 때문이다",
+          "음의 실수 고유값에 대해 큰 $h$에서도 무조건 안정하기 때문이다",
+          "매 스텝 방정식을 풀지 않고 곱셈 한 번으로 끝나기 때문이다"
+        ],
+        "correct": 1,
+        "misconceptions": ["implicit-means-higher-order", null, "confused-implicit-with-explicit-cost"],
+        "explain": "후진 오일러법의 증폭인자 $1/(1-\\lambda h)$는 $\\mathrm{Re}(\\lambda)<0$일 때 모든 $h>0$에서 크기가 $1$ 미만입니다."
+      }
+    },
+    {
+      "id": "bvp-shooting",
+      "name": "경계값 문제(BVP) 슈팅 vs FDM",
+      "layer": "target",
+      "track": "linalg-pde",
+      "prereqs": ["ode-euler", "fdm-1d"],
+      "probe": {
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "양 끝점 경계값 문제를 슈팅법(Shooting)으로 풀 때 반복 조정이 필요한 이유는?",
+        "options": [
+          "시작점 미분값 $y'(a)$를 모르므로 $y(b)$가 맞을 때까지 추정해야 한다",
+          "미분방정식의 차수를 매 스텝 임의로 바꿔야 한다",
+          "끝점 값 $y(b)$가 원래 문제에 주어져 있지 않기 때문이다"
         ],
         "correct": 0,
-        "misconceptions": [null, "missing-jacobian-r", "squared-jacobian-confusion"],
-        "explain": "반지름 $r$에서 각도 폭 $d\\theta$의 호 길이가 $r\\,d\\theta$, 반지름 두께가 $dr$이므로 넓이는 $r\\,dr\\,d\\theta$입니다."
+        "misconceptions": [null, "confused-shooting-with-order-reduction", "misread-bvp-boundary"],
+        "explain": "초기값 적분을 시작하려면 모르는 초기 기울기 $y'(a)$를 가정한 뒤 $y(b)$ 오차를 줄이도록 반복 수정해야 합니다."
       }
     },
     {
-      "id": "sampling-boxmuller",
-      "name": "Inverse CDF와 Box-Muller 정규 샘플링",
+      "id": "pde-2d-box",
+      "name": "2D 정상 열전도 5점 스텐실과 경계 반영",
       "layer": "target",
-      "prereqs": ["polar-area"],
+      "track": "linalg-pde",
+      "prereqs": ["fdm-1d"],
       "probe": {
         "kind": "mcq",
         "skill": "concept",
-        "prompt": "지수분포 $P_X(x)=1-e^{-\\lambda x}$를 Inverse CDF로 뽑을 때, 균일난수 $\\xi\\in(0,1)$에서 얻는 표본식은?",
+        "prompt": "2D 라플라스 방정식 $\\nabla^2 T = 0$의 5점 스텐실에서 온도 고정(Dirichlet) 경계에 인접한 내부점의 알려진 경계 온도는 어디로 가는가?",
         "options": [
-          "$x = -\\lambda\\ln(1-\\xi)$",
-          "$x = \\frac{1}{\\lambda}e^{-\\xi}$",
-          "$x = -\\frac{1}{\\lambda}\\ln(1-\\xi)$"
+          "미지수 벡터 $\\mathbf{T}$에 새 변수로 추가된다",
+          "우변 상수 벡터 $\\mathbf{b}$로 이항되어 들어간다",
+          "계수 행렬 $A$의 대각 원소에 그대로 더해진다"
         ],
-        "correct": 2,
-        "misconceptions": ["multiplied-lambda-instead-of-divide", "forgot-inverse-log", null],
-        "explain": "$1-e^{-\\lambda x}=\\xi$를 정리하면 $e^{-\\lambda x}=1-\\xi$, 양변 로그를 취해 $x=-\\frac{1}{\\lambda}\\ln(1-\\xi)$입니다."
+        "correct": 1,
+        "misconceptions": ["dirichlet-kept-as-unknown", null, "dirichlet-added-to-diagonal"],
+        "explain": "이미 값이 정해진 경계 온도는 미지수가 아니므로 계수를 곱해 우변 벡터 $\\mathbf{b}$로 넘깁니다."
+      }
+    },
+    {
+      "id": "pde-parabolic",
+      "name": "1D 열확산 FTCS와 CFL 안정성",
+      "layer": "target",
+      "track": "ode-time",
+      "prereqs": ["rk-stability", "fdm-1d"],
+      "probe": {
+        "kind": "mcq",
+        "skill": "concept",
+        "prompt": "1D 열전도 양함수 FTCS에서 공간 격자 $\\Delta x$를 절반으로 줄이면, 안정성 조건 $r = \\alpha\\Delta t/\\Delta x^2 \\le 1/2$을 지키기 위해 $\\Delta t$는?",
+        "options": [
+          "기존의 $\\frac{1}{2}$배로 줄여야 한다",
+          "기존의 $\\frac{1}{4}$배로 줄여야 한다",
+          "기존의 $2$배로 늘려도 안정하다"
+        ],
+        "correct": 1,
+        "misconceptions": ["assumed-linear-dx-dt-scaling", null, "inverted-cfl-direction"],
+        "explain": "분모가 $\\Delta x^2$이므로 $\\Delta x$가 $1/2$배가 되면 $\\Delta t$는 $1/4$배로 줄여야 합니다."
+      }
+    },
+    {
+      "id": "mc-bayes",
+      "name": "몬테카를로 수렴 속도와 분산 감소",
+      "layer": "target",
+      "track": "prob-opt",
+      "prereqs": ["gaussian-pdf"],
+      "probe": {
+        "kind": "short",
+        "skill": "compute",
+        "prompt": "몬테카를로 표본 평균의 표준오차는 $\\sigma/\\sqrt{N}$에 비례합니다. 표준오차를 지금의 **절반**으로 줄이려면 표본 수 $N$을 몇 배로 늘려야 할까요?",
+        "answer": 4,
+        "placeholder": "배수 입력",
+        "misconceptionValues": [
+          { "value": 2, "tag": "assumed-linear-mc-convergence" },
+          { "value": 8, "tag": "assumed-cubic-mc-convergence" }
+        ],
+        "explain": "$1/\\sqrt{N}$을 $1/2$배로 줄이려면 $\\sqrt{N}$이 $2$배, 즉 표본 수 $N$이 $4$배 필요합니다."
       }
     }
   ]

@@ -78,6 +78,8 @@ try{
         };
         await checkDg('진단 초기 화면');
         if(width===320||width===1280){
+          // Clear any saved state from an earlier viewport run in the same context
+          if(await page.locator('.dg-ghost-btn').count())await page.click('.dg-ghost-btn');
           // Trigger downward drill via "모름", test short-answer + unsure confidence toggle, and drive to completion
           let sawDrill=false, sawUnsureCorrect=false, sawShort=false;
           for(let step=0;step<25;step++){
@@ -110,14 +112,33 @@ try{
           assert.ok(sawUnsureCorrect,`${path.basename(file)} 확신도(헷갈림) 토글 미확인`);
           await page.locator('.dg-map').waitFor();
           await page.fill('#dg-overall-note','기초 용어부터 천천히 설명 부탁');
+          // Verify copy button works even on file:// without opening details
+          await page.click('.dg-actions .dg-primary-btn');
+          const copyLabel=await page.locator('.dg-actions .dg-primary-btn').textContent();
+          assert.ok(copyLabel.includes('복사 완료'),`${path.basename(file)} file:// JSON 복사 버튼 실패: ${copyLabel}`);
+          // Verify localStorage persistence across reload
+          await page.reload();
+          await page.locator('.dg-map').waitFor();
           await checkDg('진단 결과 화면');
           const prof=await page.evaluate(()=>window.__DIAGNOSTIC__.getState().profile);
-          assert.ok(prof&&prof.version===2&&prof.nodes&&Array.isArray(prof.frontier),`${path.basename(file)} learner-profile v2 생성 오류`);
-          assert.ok(Array.isArray(prof.needs_deeper_drill)&&Array.isArray(prof.high_confidence_misconceptions),`${path.basename(file)} v2 필드 누락`);
+          assert.ok(prof&&prof.version===3&&prof.nodes&&Array.isArray(prof.frontier),`${path.basename(file)} learner-profile v3 생성 오류`);
+          assert.ok(prof.coverage&&prof.coverage.tracks_covered===prof.coverage.tracks_total,`${path.basename(file)} 전 트랙 직접 커버리지 미달`);
+          assert.ok(Array.isArray(prof.needs_deeper_drill)&&Array.isArray(prof.high_confidence_misconceptions),`${path.basename(file)} v3 필드 누락`);
           assert.ok(Array.isArray(prof.learner_notes)&&prof.learner_notes.length===1&&prof.overall_note==='기초 용어부터 천천히 설명 부탁',`${path.basename(file)} 학습자 자유 메모 누락`);
           const unsureNode=prof.history.find(h=>h.outcome==='correct_unsure')?.node;
           if(unsureNode)assert.notEqual(prof.nodes[unsureNode].status,'mastered',`${path.basename(file)} 헷갈림 정답이 mastered로 승격됨`);
-          console.log(path.basename(file),width+'px · 진단 v2 완료 · 문항',prof.answered,'개 · 단답확인',sawShort?'O':'-');
+          // On desktop, also test click-to-verify an inferred node directly from the Knowledge Map
+          if(width===1280 && await page.locator('.dg-node.dg-inferred').count()){
+            const beforeAns=prof.answered;
+            await page.locator('.dg-node.dg-inferred').first().click();
+            await page.locator('.dg-track-banner').waitFor();
+            await page.click('.dg-dk-btn');
+            await page.locator('.dg-map').waitFor();
+            const profAfter=await page.evaluate(()=>window.__DIAGNOSTIC__.getState().profile);
+            assert.equal(profAfter.answered,beforeAns+1,`${path.basename(file)} 지도 클릭 직접 검증 미반영`);
+          }
+          await page.click('.dg-ghost-btn');
+          console.log(path.basename(file),width+'px · 진단 v3 완료 · 트랙',prof.coverage.tracks_covered+'/'+prof.coverage.tracks_total,'· 문항',prof.answered,'개 · 단답확인',sawShort?'O':'-');
         }
         assert.deepEqual(errors,[]);
         await page.close();
