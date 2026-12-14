@@ -2,11 +2,53 @@
 // Optional browser checks. Run in a folder where Playwright is already available.
 const fs=require('node:fs'), path=require('node:path'), {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
+const auditMotion=require('./vector-audit.cjs');
 const files=process.argv.slice(2);
 if(!files.length){console.error('node check-browser.cjs lesson.html [more.html]');process.exit(2)}
 let chromium;
 try{({chromium}=require(require.resolve('playwright',{paths:[process.cwd(),__dirname]})))}
 catch{console.error('Playwright를 찾지 못했습니다. 기존 브라우저에서 검토 절차를 따르세요.');process.exit(2)}
+
+// Executed in the offline page. Validate every authored step, including a
+// non-default branch, instead of inferring its layout from the opening pair.
+async function validateSteps(player){
+  const choose=player.querySelector('.ev-choose'),stage=player.querySelector('.ev-stage');
+  const slider=player.querySelector('input[type=range]'),start=choose.value,startTime=slider.value;
+  const set=(node,value,event)=>{node.value=value;node.dispatchEvent(new Event(event,{bubbles:true}))};
+  const issues=[],title=player.getAttribute('aria-label');
+  for(let i=0;i<choose.length;i++){
+    const report=msg=>issues.push([title,i+1,msg]);
+    set(choose,i,'change');
+    await Promise.resolve();
+    if(choose.selectedIndex!==i||!stage.querySelector('.ev-track'))report('이동 경로 없음');
+    const rows=[...stage.querySelectorAll('.ev-line,.ev-given')];
+    for(const row of rows){
+      const bounds=stage.getBoundingClientRect();
+      if(row.querySelector('.katex-error')||!row.querySelector('.ev-r .katex')||!row.querySelector('.ev-l .katex'))
+        report('KaTeX 조판 오류');
+      for(const piece of row.querySelectorAll('.ev-frag>.katex,.ev-sign')){
+        const r=piece.getBoundingClientRect();
+        if(!r.width||!r.height||r.left<bounds.left-1||r.right>bounds.right+1)report('부분식 잘림');
+        if(piece.matches('.katex')&&parseFloat(getComputedStyle(piece).fontSize)<15.99)
+          report('큰 묶음을 나누거나 우변 항 사이에 \\evcut을 넣으세요.');
+      }
+    }
+    const axis=row=>row.querySelector('.ev-sign').getBoundingClientRect().x;
+    if(Math.abs(axis(rows[0])-axis(rows.at(-1)))>2)report('등호 정렬 확인');
+    for(const t of [250,500,750]){
+      set(slider,t,'input');
+      const tokens=[...stage.querySelectorAll('.ev-token,.ev-vanish')]
+        .filter(n=>+getComputedStyle(n).opacity>.01);
+      if(!tokens.some(n=>n.classList.contains('ev-token')))report(t/10+'% 이동 항 없음');
+      const rects=tokens.map(n=>n.getBoundingClientRect());
+      if(rects.some((a,j)=>rects.slice(j+1).some(b=>
+        Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&
+        Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)))report(t/10+'% 이동 항 겹침');
+    }
+  }
+  set(choose,start,'change');await Promise.resolve();set(slider,startTime,'input');
+  return issues;
+}
 (async()=>{
 const options=process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:
   fs.existsSync(chromium.executablePath())?{}:{channel:'chrome'};
@@ -24,6 +66,31 @@ try{
       if(errors.length)throw Error(errors.join('\n'));
       await page.locator('h1').first().waitFor();
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+      if(await page.locator('.cn-passage').count()){
+        const reports=await page.locator('.cn-passage').count();
+        const counts=[];
+        for(let i=0;i<reports;i++){
+          const result=await page.locator('.cn-passage').nth(i).evaluate(require('./check-scenes.cjs').sweep,true);
+          if(Object.keys(result.near).length)console.warn(width+'px',result.id,Object.keys(result.near).join(', '));
+          assert.deepEqual(result.problems,{},width+'px '+result.id+' '+JSON.stringify(result.problems));
+          counts.push(result);
+        }
+        const sum=k=>counts.reduce((acc,x)=>acc+x[k],0);
+        console.log(path.basename(file),width+'px · 연결 문단',reports,'개 · 항',sum('terms'),'개 · 조건',sum('states'),'개');
+        await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)});
+      }
+      if(await page.locator('.ex-lab:visible').count()){
+        const reports=await require('./check-scenes.cjs').audit(page,width);
+        console.log(path.basename(file),width+'px · 시각 실험',reports.length,'개 · 대표 상태와 추적, 되돌리기 통과');
+        await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)});
+      }
+      if(width===320){
+        const result=await page.evaluate(auditMotion);
+        if(result){
+          for(const key of ['overlap','clip','jumps','empty','missing'])assert.deepEqual(result[key],{},key);
+          console.log(path.basename(file),'· Manim',result.steps,'단계',result.beats,'동작',result.poses,'프레임 검사');
+        }
+      }
       const assertPage=async()=>{
         const issues=await page.evaluate(()=>{
           const a=[];
@@ -188,6 +255,11 @@ try{
           const slider=frame.querySelector('input');
           if(!!slider!==!!b.probe||(b.probe&&+slider.value!==b.probe.start))bad.push('그림 조절 초깃값');
         }
+        for(const table of document.querySelectorAll('.portable-table[data-layout="matrix"]')){
+          if(getComputedStyle(table).display!=='table'||table.querySelector('thead').getBoundingClientRect().width<2||
+            table.querySelector('td')&&getComputedStyle(table.querySelector('td')).display!=='table-cell')
+            bad.push(table.getAttribute('aria-label')+' 행·열 대응을 보존하세요.');
+        }
         const bars=[...document.querySelectorAll('.ev-compare')];
         if(comparisons.length!==bars.length)bad.push('비교 그림 개수');
         const terms=all.filter(b=>b.term);
@@ -212,13 +284,33 @@ try{
           if(notes.length!==sources.length||sources.some((s,j)=>
             notes[j].textContent!==s.name||!notes[j].nextElementSibling?.getClientRects().length||
             !notes[j].nextElementSibling?.textContent?.trim()))bad.push(b.title+' 계열별 계산 설명');
-          const levels=[...(svg[i]?.querySelectorAll('text[data-level]')||[])].map(t=>
+          const figure=svg[i];
+          for(const [attr,original] of [['coordinate',t=>b.x[+t.dataset.coordinate]],['level',t=>+t.dataset.level]]){
+            const ticks=[...figure.querySelectorAll('text[data-'+attr+']')],axis=ticks.map(original);
+            const shown=ticks.map(t=>Number(t.textContent));
+            const range=Math.max(...axis)-Math.min(...axis);
+            if(ticks.length<2||shown.length!==new Set(shown).size||shown.some((num,j)=>
+              !Number.isFinite(num)||Math.abs(num-axis[j])>Math.max(Number.MIN_VALUE,range/1000)))
+              bad.push(b.title+' '+attr+' 눈금의 중복·반올림·누락을 확인하세요.');
+          }
+          const levels=[...(figure.querySelectorAll('text[data-level]'))].map(t=>
             [+t.dataset.level,+t.getAttribute('y')]).sort((a,b)=>a[0]-b[0]);
           if(levels.length<2||levels.slice(1).some((v,j)=>(v[1]-levels[j][1])*(b.yDirection==='down'?1:-1)<=0))
             bad.push(b.title+' 세로축 방향을 확인하세요.');
           const marks=[...svg[i].querySelectorAll('g[data-mark-index]')];
           if(marks.length!==(b.markers||[]).length)bad.push(b.title+' 강조점 수');
           const grid=svg[i].querySelector('line[x1][x2]'), x0=+grid.getAttribute('x1'), x1=+grid.getAttribute('x2');
+          if(b.mode==='dots'){
+            if(figure.querySelector('path,polyline'))bad.push(b.title+' 독립 표본 사이에 연결선이 있습니다.');
+            for(const [k,s] of b.series.entries()){
+              const dots=[...figure.querySelectorAll('[data-sample="'+k+'"]')];
+              if(dots.length!==s.values.length||dots.some((el,j)=>{
+                const fraction=(b.x[j]-b.x[0])/(b.x.at(-1)-b.x[0]);
+                const pos=el.getBBox(),cx=el.tagName==='polygon'?el.transform.baseVal.getItem(0).matrix.e:pos.x+pos.width/2;
+                return !Number.isFinite(cx)||Math.abs(cx-(x0+fraction*(x1-x0)))>.01;
+              }))bad.push(b.title+' · '+s.name+' 표본의 개수·좌표가 자료와 다릅니다.');
+            }
+          }
           for(const [q,g] of marks.entries()){
             const j=+g.dataset.markIndex, dots=[...g.querySelectorAll('circle')];
             const expected=x0+(x1-x0)*(b.x[j]-b.x[0])/(b.x.at(-1)-b.x[0]);
@@ -241,15 +333,40 @@ try{
           await note.press('Escape');
           await page.locator('.ev-term-help').waitFor({state:'hidden'});
         }
-        for(const panel of await page.locator('.ev-replay:visible').all()){
-          await panel.locator('summary').click();
-          const slider=panel.locator('input[type=range]');
+      }
+      for(const current of await page.locator(width<=390?'.ev-player':'.ev-player[data-structured]').all()){
+          const disclosure=current.locator('xpath=parent::details[contains(@class,"ev-replay")]');
+          const summary=disclosure.locator(':scope > summary');
+          const closed=await disclosure.count()&&!await disclosure.evaluate(n=>n.open);
+          if(closed)await summary.click();
+          await current.waitFor({state:'visible'});
+          await settle();
+          assert.equal(await current.locator('.ev-line').count(),2);
+          assert(await current.locator('.ev-tools').isHidden(),'동작 줄이기에서 자동 재생 조작을 감추세요.');
+          assert.equal(await current.locator('.ev-token,.ev-dot').count(),0);
+          await page.emulateMedia({reducedMotion:'no-preference'});
+          const slider=current.locator('input[type=range]');
+          await slider.waitFor();
           await slider.evaluate(el=>{el.value=450;el.dispatchEvent(new Event('input',{bubbles:true}))});
           await settle();
           assert.equal(await slider.inputValue(),'450');
-          assert.equal(await panel.locator('.ev-line').count(),2);
-          await panel.locator('summary').click();
-        }
+          const pair=current.locator('.ev-pair-view');
+          if(await pair.count()){
+            assert.equal(await pair.getAttribute('aria-pressed'),'false');
+            assert.deepEqual(await current.evaluate(auditMotion.verifyPlayer),[]);
+            await pair.click();await settle();
+            assert.equal(await slider.inputValue(),'450','비교 중 재생 위치가 달라졌습니다.');
+          }
+          assert.equal(await current.locator('.ev-line .ev-sign:visible').count(),2);
+          if(await current.getAttribute('data-structured'))assert.deepEqual(await current.evaluate(validateSteps),[]);
+          if(await pair.count()){
+            await pair.click();await settle();
+            assert.equal(await slider.inputValue(),'450');
+            assert.equal(await current.locator('.ev-vector:visible').count(),1);
+          }
+          await page.emulateMedia({reducedMotion:'reduce'});
+          await current.locator('.ev-tools').waitFor({state:'hidden'});
+          if(closed)await summary.click();
       }
       const initialModels=[];
       const {probes,derivations}=await page.locator('#lesson-data').evaluate(el=>{

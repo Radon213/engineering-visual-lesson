@@ -1,0 +1,25 @@
+{
+  "atoms": {
+    "eq": "=",
+    "rate": "\\dfrac{dD}{dt}",
+    "source": "\\dfrac{dE}{dt}",
+    "loss": "\\dfrac{dV_C}{dt}",
+    "minus": "-"
+  },
+  "steps": {
+    "remaining/1/1": {
+      "start": "rate eq source minus loss",
+      "beats": [
+        {
+          "to": "rate eq zero:0 minus loss",
+          "seconds": 3.1,
+          "blue": "source",
+          "warm": "zero",
+          "exchange": [["source", "zero"]],
+          "caption": "전원 전압 $E$가 일정하므로 시간에 따른 변화율은 $0$입니다."
+        }
+      ]
+    }
+  }
+}
+

@@ -27,13 +27,43 @@ def number(v):
     return type(v) in (float, int) and math.isfinite(v)
 
 
+def compare_value(actual, expected, tolerances, where):
+    """An implicit tolerance must never accept a sign reversal at small scales."""
+    require(number(expected), where+' expected는 유한한 기대값이어야 합니다.')
+    if tolerances:
+        absolute, relative = tolerances.get('atol',0), tolerances.get('rtol',0)
+        require(all(number(v) and v>=0 for v in (absolute,relative)),
+                where+' atol과 rtol에는 음수가 아닌 유한한 수를 쓰세요.')
+        limit = max(absolute,relative*abs(expected))
+        require(number(limit),where+' 허용차가 너무 큽니다. 단위와 자릿수를 확인하세요.')
+    else:
+        # Keep the historical absolute bound for large numbers. Near zero
+        # demand the same accuracy *relative to the requested quantity*.
+        limit = min(1e-6,1e-6*abs(expected))
+    hint = ' · 기대값 0 근처의 반올림 오차는 단위에 맞는 atol을 명시하세요.' if not expected else ''
+    require(abs(actual-expected) <= limit,
+            f'{where} 계산값 {actual} 기대값 {expected} 허용차 {limit}'+hint)
+
+
+def checked_formula(expr, variables, where):
+    try:
+        return formula(expr,variables)
+    except (SyntaxError, TypeError, ValueError, ArithmeticError) as exc:
+        raise ValueError(f'{where} 계산식 {expr!r} · 정의역·단위·수식을 확인하세요. {exc}') from exc
+
+
 def formula(expr, variables):
     """Evaluate a small numeric expression without eval, imports, attributes or indexing."""
     require(isinstance(expr, str) and 0 < len(expr) <= 320, '계산식 길이')
     root = ast.parse(expr, mode='eval').body
     require(sum(1 for _ in ast.walk(root)) <= 120, '계산식 복잡도')
+    def angle(y,x):
+        require(x!=0 or y!=0, '길이 0인 벡터의 방향은 정해지지 않습니다.')
+        return math.atan2(y,x)
+
     funcs = dict(sin=math.sin, cos=math.cos, exp=math.exp, sqrt=math.sqrt,
-                 log=math.log, log10=math.log10, abs=abs, min=min, max=max)
+                 log=math.log, log10=math.log10, abs=abs, min=min, max=max,
+                 expm1=math.expm1, log1p=math.log1p, hypot=math.hypot, atan2=angle)
     binary = {ast.Add: lambda a,b:a+b, ast.Sub: lambda a,b:a-b,
               ast.Mult: lambda a,b:a*b, ast.Div: lambda a,b:a/b, ast.Pow: math.pow}
 
@@ -224,9 +254,129 @@ def symbol_arguments(spellings):
     return wrapped
 
 
+def check_transform(b,p,txt):
+    """An optional replay. One stored equation per line, named occurrences per side."""
+    keys(b,'type title start moves','reminder',p)
+    if 'reminder' in b:
+        for line in many(b['reminder'],p+' 기호와 조건'):
+            txt(line,p+' 기호와 조건')
+    plain(b['title'],p+' 전개 제목')
+    tag=re.compile(r'\\pick\{([a-zA-Z][a-zA-Z0-9_-]{0,39})\}\{')
+    def slots(pair,where):
+        require(isinstance(pair,list) and len(pair)==2,where+' 좌우변 두 칸 필요')
+        found={}
+        for side,value in enumerate(pair):
+            txt(value,where,True)
+            require('\\evcut' not in re.sub(r'\\evcut\b','',value),
+                    where+r' \evcut 뒤에는 다음 연산자나 공백이 필요합니다.')
+            for cut in re.finditer(r'\\evcut\b',value):
+                before,after=value[:cut.start()],value[cut.end():]
+                braces=re.sub(r'\\[{}]','',before)
+                require(side==1 and before.strip() and after.strip() and
+                        braces.count('{')==braces.count('}') and not re.match(r'\s*\\evcut',after),
+                        where+r' \evcut은 우변의 최상위 항 사이에 넣으세요.')
+            require(not re.search(r'\\(?:html|href|url|includegraphics|def|gdef|edef|xdef|let|newcommand|renewcommand|providecommand)',value),
+                    where+' 직접 HTML, 매크로, 외부 참조를 넣지 마세요.')
+            require('\\pick' not in tag.sub('',value),where+r' 부분식은 \pick{ID}{수식}으로 표시하세요.')
+            for match in tag.finditer(value):
+                key=match[1]
+                require(key not in found, where+' 같은 식에서 부분식 ID 중복 '+key)
+                depth=1
+                for token in re.finditer(r'\\[{}]|[{}]',value[match.end():]):
+                    depth+=(token[0]=='{')-(token[0]=='}')
+                    if not depth:
+                        inner=value[match.end():match.end()+token.start()]
+                        require(inner.strip(),where+' 빈 부분식 '+key)
+                        found[key]=set(tag.findall(inner))
+                        break
+                require(depth==0,where+' 닫히지 않은 부분식 '+key)
+        return found
+    def used(values,occurrences,seen,where):
+        require(isinstance(values,list) and all(isinstance(k,str) and k in occurrences for k in values),
+                where+' 이 식에 없는 부분식')
+        for k in values:
+            require(k not in seen and not any(t in occurrences[k] or k in occurrences[t] for t in seen),
+                    where+' 중복 또는 겹친 부분식 '+k)
+            seen.add(k)
+    lines=[slots(b['start'],p+' 시작')]
+    references=[set()]
+    for i,m in enumerate(many(b['moves'],p+' moves'),1):
+        q=f'{p} {i}단계'
+        keys(m,'title why next paths','group base rule given meanings',q)
+        origin=m.get('base',i-1)
+        require(type(origin) is int and 0<=origin<i, q+' 출발식 번호가 잘못됐습니다.')
+        require(origin==i-1 or 'group' in m,q+' 이전 줄로 돌아갈 때는 새 구간에 이름을 붙이세요.')
+        last=lines[origin]
+        if 'group' in m: plain(m['group'],q+' 구간')
+        if 'rule' in m:
+            plain(m['rule'],q+' 조건 이름')
+            require(len(m['rule'])<=14,q+' 짧은 조건 이름을 쓰세요.')
+        # A term from another equation must be traced from that equation.
+        # Its IDs are local to this step and do not change the previous row.
+        extra=slots(m['given'],q+' 함께 쓰는 식') if 'given' in m else {}
+        require(not set(last).intersection(extra),q+' 앞 식과 함께 쓰는 식에 겹친 ID가 있습니다.')
+        require('given' not in m or extra,q+' 함께 쓰는 식에서 출발할 부분식을 지정하세요.')
+        plain(m['title'],q+' 제목')
+        txt(m['why'],q+' 이유')
+        if 'meanings' in m:
+            # A short local reading, e.g. x(t) → x(0) + ut. This is
+            # intentionally separate from \pick (which may be nested,
+            # repeated, or represent a single sign rather than a term).
+            pieces=many(m['meanings'],q+' 항의 뜻')
+            count=0
+            for j,piece in enumerate(pieces):
+                title=f'{q} 항의 뜻 {j+1}'
+                if isinstance(piece,str):
+                    require(piece in ('→','=','+','−','×','÷','·') and
+                            0<j<len(pieces)-1 and isinstance(pieces[j-1],list),
+                            title+' 연결 기호는 두 항 사이에 쓰세요.')
+                    continue
+                require(isinstance(piece,list) and len(piece)==3,title+' [기호식, 짧은 뜻, 풀이]를 쓰세요.')
+                tex,role,detail=piece
+                txt(tex,title+' 식',True)
+                require(r'\pick' not in tex and r'\evcut' not in tex,title+' 표시할 식만 쓰세요.')
+                plain(role,title+' 뜻')
+                require(len(role)<=12,title+' 뜻은 두세 단어로 줄이고 근거는 풀이에 쓰세요.')
+                txt(detail,title+' 풀이')
+                count+=1
+            require(1<=count<=3,q+' 한 동작에서 따라갈 항은 1~3개로 고르세요.')
+        this=slots(m['next'],q)
+        src,dst=set(),set()
+        route_names=set()
+        for path in many(m['paths'],q+' paths'):
+            keys(path,'from','to cancel label together',q)
+            if 'together' in path:
+                require(type(path['together']) is bool and 'to' in path,
+                        q+' together는 도착항이 있는 경로에 참/거짓으로 씁니다.')
+            if len(m['paths'])>1 or 'label' in path:
+                plain(path.get('label'),q+' 경로 이름')
+                name=path['label'].strip()
+                require(name not in route_names and len(name)<=14,q+' 각 경로는 서로 다른 짧은 항 이름을 쓰세요.')
+                route_names.add(name)
+            require(('to' in path)!=('cancel' in path),q+' 도착 또는 소거 중 하나만 지정하세요.')
+            start=many(path['from'],q+' 출발')
+            used(start,{**last,**extra},src,q+' 출발')
+            if 'cancel' in path:
+                require(path['cancel'] in ('0','1') and len(start)>=2,q+' 상쇄는 0, 약분은 1로 연결하고 짝을 표시하세요.')
+            else:
+                end=many(path['to'],q+' 도착')
+                require(len(start)==1 or len(end)==1,q+' 여러 항이 동시에 나뉘고 합쳐지면 두 단계로 나누세요.')
+                used(end,this,dst,q+' 도착')
+        require(set(extra)<=src,q+' 함께 쓰는 식에 쓰이지 않는 부분식이 있습니다.')
+        references[origin].update(src-set(extra))
+        references.append(dst)
+        lines.append(this)
+    for i,(line,used_ids) in enumerate(zip(lines,references)):
+        require(set(line)==used_ids, f'{p} {i}행 출발이나 도착에 쓰이지 않는 부분식 '+', '.join(sorted(set(line)-used_ids)))
+
+
 def validate(d, base):
     keys(d, 'version course title intro goal source conditions symbols sections checks recall',
-         'hero constants verify review')
+         'hero constants verify review workbook collection')
+    require(type(d.get('collection',False)) is bool,'collection은 참/거짓')
+    require(not d.get('collection') or not (d.get('workbook') or d.get('hero')),
+            '독립 글 모음은 첫 절에서 시작합니다. collection에는 hero와 workbook을 함께 쓰지 않습니다.')
+    require(type(d.get('workbook',False)) is bool,'workbook은 참/거짓')
     require(type(d['version']) is int and d['version'] == 2, 'version은 정수 2')
     constants = d.get('constants', {})
     require(isinstance(constants, dict), 'constants 객체 필요')
@@ -270,19 +420,22 @@ def validate(d, base):
         txt(v[0],k,True)
     for j,test in enumerate(many(d.get('verify',[]),'verify',0)):
         p = 'verify '+str(j)
-        keys(test,'expr expected','atol',p)
-        want, tol = test['expected'], test.get('atol',1e-6)
-        require(number(want) and number(tol) and tol>=0,p+' expected/atol')
-        measured = formula(test['expr'],env)
-        require(abs(measured-want) <= tol, f'{p} 계산값 {measured} 기대값 {want} 허용차 {tol}')
+        keys(test,'expr expected','atol rtol',p)
+        measured = checked_formula(test['expr'],env,p)
+        compare_value(measured,test['expected'],{k:test[k] for k in ('atol','rtol') if k in test},p)
 
     def visual(b,p):
         kind = b['type']
-        if kind == 'plot':
+        if kind=='experiment':
+            from scene import validate_scene
+            keys(b,'type title caption height control start base modes','drag trace sweep',p)
+            validate_scene(b,p,plain)
+        elif kind == 'plot':
             keys(b,'type title caption xLabel yLabel x series','start mode digits reference intervals yDirection markers markerLabel',p)
             xs=many(b['x'],p,2)
             require(len(xs)<=5000 and all(number(x) for x in xs) and
-                    all(a<b for a,b in zip(xs,xs[1:])), p+' x는 오름차순 유한수 2~5000개')
+                    all(float(a)<float(b) for a,b in zip(xs,xs[1:])),
+                    p+' x는 화면에서 구별되는 오름차순 유한수 2~5000개입니다. 큰 기준값에서의 미세 변화는 기준을 빼고 단위를 표시하세요.')
             require(b.get('mode','line') in ['line','dots','step'],p+' mode')
             if 'markers' in b:
                 marks=many(b['markers'],p+' markers')
@@ -313,21 +466,20 @@ def validate(d, base):
                 require(('expr' in s) != ('values' in s),p+' expr 또는 values 한 가지')
                 end=s.get('end',len(xs)-1)
                 require(type(end) is int and 1<=end<len(xs),p+' 계열 end는 마지막 유효 표본 번호')
+                series_path=p+' '+s['name']
                 if 'expr' in s:
                     expr=s.pop('expr')
-                    s['values']=[formula(expr,dict(env,x=x)) for x in xs[:end+1]]
+                    s['values']=[checked_formula(expr,dict(env,x=x),f'{series_path} x={x}') for x in xs[:end+1]]
                     many(s.get('expect'),p+' 계산 곡선 검산 expect',2)
                 ys=many(s['values'],p,2)
                 require(end+1==len(ys) and all(number(y) for y in ys), p+' 표본 수 또는 유한수 오류')
                 indices=set()
-                for pair in s.pop('expect',[]):
-                    require(isinstance(pair,list) and len(pair) in [2,3],p+' expect 형식')
+                for pair in many(s.pop('expect',[]),series_path+' expect',0):
+                    require(isinstance(pair,list) and 2<=len(pair)<=4,series_path+' expect [표본 번호, 기대값, 선택적 atol, 선택적 rtol]')
                     idx,want=pair[:2]
-                    tol=pair[2] if len(pair)==3 else 1e-6
-                    require(type(idx) is int and 0<=idx<=end and idx not in indices
-                            and number(want) and number(tol) and tol>=0,p+' 검산 인덱스 또는 값')
+                    require(type(idx) is int and 0<=idx<=end and idx not in indices,series_path+' 검산 인덱스 또는 값')
                     indices.add(idx)
-                    require(abs(ys[idx]-want)<=tol,f"{p} {s['name']} x={xs[idx]} 계산값 {ys[idx]} 기대값 {want}")
+                    compare_value(ys[idx],want,dict(zip(('atol','rtol'),pair[2:])),f'{series_path} x={xs[idx]}')
             require(any(len(s['values'])==len(xs) for s in b['series']),p+' x 전체를 덮는 계열 필요')
             require(all(z<len(b['series'][0]['values']) for _,z in b.get('intervals',[])),p+' 첫 계열 범위 밖의 비교 구간')
             require(len({s['name'] for s in b['series']})==len(b['series']),p+' 중복 계열 이름')
@@ -346,7 +498,8 @@ def validate(d, base):
             if 'highlight' in b:
                 require(type(b['highlight']) is int and 0<=b['highlight']<len(bars),p+' 강조 막대 번호')
         elif kind=='table':
-            keys(b,'type title caption columns rows','',p)
+            keys(b,'type title caption columns rows','layout',p)
+            require(b.get('layout','auto') in ('auto','matrix'),p+' table.layout은 auto 또는 matrix입니다.')
             columns=many(b['columns'],p,2)
             for s in columns:
                 plain(s,p+' 열 제목')
@@ -378,14 +531,26 @@ def validate(d, base):
         txt(b['caption'],p)
     if 'hero' in d:
         visual(d['hero'],'hero')
+    # A subhead is a landmark in a text-only or connected collection. It never
+    # counts as evidence for the argument in the paragraphs underneath.
+    subheads=[]
     def validate_blocks(items, sid, depth=0):
         require(depth <= 3, sid+' 보충 설명은 세 단계까지 허용합니다. 다음 내용은 별도 장면으로 옮기세요.')
         for j,b in enumerate(many(items,sid)):
             p=f'{sid} 블록 {j+1}'
             k=b['type']
             if k=='p':
-                keys(b,'type text','aside term more',p)
+                keys(b,'type text','aside term more subhead links sync',p)
+                require('sync' not in b or 'links' in b,p+' sync는 links 문단에만 붙입니다.')
+                if 'links' in b:
+                    require(not depth and set(b)-{'sync'}=={'type','text','links'},
+                            p+' 연결은 본문 문단에 두고 보충은 연결 뒤에 둡니다.')
                 txt(b['text'],p)
+                if 'subhead' in b:
+                    require(d.get('collection') and depth==0,
+                            p+' subhead는 독립된 글 모음의 본문에서만 씁니다.')
+                    plain(b['subhead'],p+' subhead')
+                    subheads.append(p)
                 if 'aside' in b:
                     txt(b['aside'],p)
                 if 'term' in b:
@@ -423,6 +588,8 @@ def validate(d, base):
                 if 'mobileTex' in b:
                     for t in many(b['mobileTex'],p):
                         txt(t,p,True)
+            elif k=='transform':
+                check_transform(b,p,txt)
             elif k=='derive':
                 keys(b,'type title steps','numericLabel focusStep',p)
                 plain(b['title'],p+' derive 제목')
@@ -433,7 +600,7 @@ def validate(d, base):
                 changed=False
                 if 'focusStep' in b:
                     focus=b['focusStep']
-                    require(type(focus) is int and 0<=focus<len(b['steps']),p+' focusStep은 0부터 센 전개 줄 번호, 0은 자동 움직임을 끕니다.')
+                    require(type(focus) is int and 0<=focus<len(b['steps']),p+' focusStep은 0부터 센 전개 줄 번호, 0이면 첫 두 줄을 먼저 보여 줍니다.')
                 for index,step in enumerate(many(b['steps'],p,2)):
                     keys(step,'lhs rhs why','op lhsNum whyNum opNum lhsFrom cancel',p)
                     for field in ('lhsFrom','cancel'):
@@ -474,10 +641,12 @@ def validate(d, base):
 
     ids=set()
     for section in many(d['sections'],'sections'):
-        keys(section,'id title blocks','')
+        keys(section,'id title blocks','category' if d.get('workbook') or d.get('collection') else '')
+        if 'category' in section: plain(section['category'],'목록의 분류')
         sid=section['id']
         require(re.fullmatch('[a-z][a-z0-9-]*',sid) and sid not in ids and
-                sid not in ('top','appendix','recall','content-start','root','lesson-data'), '장면 ID 확인 '+sid)
+                sid not in ('top','appendix','recall','content-start','root','lesson-data') and
+                not ((d.get('workbook') or d.get('collection')) and sid=='library'), '장면 ID 확인 '+sid)
         ids.add(sid)
         txt(section['title'],sid)
         validate_blocks(section['blocks'],sid)
@@ -491,6 +660,27 @@ def validate(d, base):
         for item in choices+c['feedback']:
             txt(item,'선택지와 피드백')
         require(c['revisit'] in ids,'재학습할 장면 ID '+str(c['revisit']))
+    if d.get('workbook'):
+        for section in d['sections']:
+            require(' · ' in section['title'] and sum(b['type']=='transform' for b in section['blocks'])==1,
+                    section['id']+' 전개 모음은 제목을 번호 · 제목으로 쓰고 바로 보이는 전개 하나를 넣습니다.')
+        require(ids=={c['revisit'] for c in d['checks']},'전개 모음의 각 장면에 연결된 확인 문제가 필요합니다.')
+    from connections import passages, check_sync, validate as check_connection
+    pairs=list(passages(d))
+    for item in pairs:
+        check_connection(item)
+    linked={id(fig) for _,_,fig,_,_ in pairs}
+    for fig in review_figures(d):
+        require('sweep' not in fig or id(fig) in linked,'연속 조절은 본문과 식이 연결된 그림에 둡니다.')
+    check_sync(d)
+    if d.get('collection'):
+        if subheads:
+            require(pairs or not any(review_figures(d)),
+                    subheads[0]+' subhead는 그림 없는 글 모음이나 연결 문단이 있는 글 모음에 씁니다.')
+        require(all(s.get('category') for s in d['sections']),'각 절에 category로 짧은 찾아보기 이름을 적으세요.')
+        require(len({s['category'] for s in d['sections']})==len(d['sections']),'중복된 찾아보기 이름')
+        require(list(dict.fromkeys(q['revisit'] for q in d['checks']))==[s['id'] for s in d['sections']]
+                and len(d['checks'])==len(ids),'모음은 절 순서대로 조건을 바꾼 문제를 하나씩 둡니다.')
     if 'review' in d:
         validate_review(d)
     return d
@@ -500,7 +690,7 @@ def review_figures(d):
     """The figure sequence is stable across manuscript and compiled forms."""
     def walk(blocks):
         for b in blocks:
-            if b['type'] in ('model','plot','compare','image'):
+            if b['type'] in ('model','plot','compare','image','experiment'):
                 yield b
             yield from walk(b.get('blocks',b.get('more',[])))
     if d.get('hero'):
@@ -581,16 +771,57 @@ def check_explanations(d,questions):
                 path+' · because는 보충과 수치 전환을 닫은 본문에서 이유를 말해 주는 문장 일부를 그대로 인용하세요.')
 
 
+DESIGN = {'belief':'예상 오해','contrast':'갈리는 관찰','alternative':'다른 표현의 한계',
+          'fixed':'통제할 조건','without':'그림을 빼면 필요한 추론'}
+
+
+def visual_review(d):
+    """Check the decision trail, NOT whether the instruction is effective."""
+    pairs=list(review_figures(d))
+    require('review' in d,'--visual · review에 그림을 고른 이유와 검산을 적으세요.')
+    omitted=d['review'].get('omitted',[])
+    if not pairs:
+        require(omitted,'--visual · 그림을 생략한 경우 review.omitted에 더 간단한 근거를 적으세요.')
+        yield '그림 없음 · 식과 글만으로 핵심 차이를 가리킬 수 있는지 읽어 보세요.'
+    for trial in omitted:
+        yield '생략한 후보 · '+trial['section']+' · '+trial['candidate']
+        yield '  선택 근거 · '+trial['reason']
+        yield '  대신 읽을 문장 · '+trial['evidence']
+    for i,(fig,row) in enumerate(zip(pairs,d['review']['figures']),1):
+        title=f"{i} · {fig['title']}"
+        require('design' in row,title+' · review.figures에 design이 필요합니다.')
+        yield title
+        for k,v in DESIGN.items():
+            yield '  '+v+' · '+row['design'][k]
+        yield from figure_evidence(fig)
+        yield '  본문에 남는 결론 · '+fig['caption']
+        yield '  경계 · '+row['edge']
+    yield '기록 검사가 끝났습니다. 글을 가린 첫 화면과 그림을 뺀 본문을 각각 읽고 직접 판정하세요.'
+
+
 def validate_review(d):
     """Check coverage, not truth. Never copy this author-only field into HTML."""
     r=d['review']
-    keys(r,'premise limit figures checks','bridge questions lookups',path='review')
+    keys(r,'premise limit figures checks','bridge questions lookups omitted prose',path='review')
+    if 'prose' in r:
+        from prose import evidence
+        evidence(d)
+    if 'omitted' in r:
+        for trial in many(r['omitted'],'review.omitted'):
+            p='review.omitted'
+            keys(trial,'section candidate reason evidence',path=p)
+            wall=next((s for s in d['sections'] if s['id']==trial['section']),None)
+            require(wall,p+' · 본문 장면 ID를 확인하세요.')
+            words=[label(trial[k],p+'.'+k).strip() for k in ('candidate','reason','evidence')]
+            require(len(set(words))==3,p+' · 후보와 생략 이유, 이를 대신하는 문장을 구분하세요.')
+            require(any(words[2] in b['text'] for b in wall['blocks'] if b['type']=='p'),
+                    p+' · 본문에서 그림을 대신하는 문단의 일부를 그대로 인용하세요.')
     if 'lookups' in r:
-        titles=[b['title'] for s in d['sections'] for b in s['blocks'] if b['type']=='table']
+        titles=[b['title'] for _,b,_ in body_tables(d)]
         uses=r['lookups']
         require(isinstance(uses,dict),'review.lookups · 표 제목과 그 자리에서 찾아야 하는 값이 필요합니다.')
         for title,task in uses.items():
-            require(titles.count(title)==1,'review.lookups · 본문 표 하나의 제목을 그대로 사용하세요. '+str(title))
+            require(titles.count(title)==1,'review.lookups · 첫 화면(hero) 또는 펼쳐진 본문 표 하나의 제목을 그대로 사용하세요. 접힌 표는 제외합니다. '+str(title))
             require(label(task,'review.lookups').strip()!=title.strip(),'review.lookups · 실제로 찾을 행과 열을 적으세요.')
     if 'bridge' in r:
         evidence_lines(d,r['bridge'])
@@ -604,7 +835,12 @@ def validate_review(d):
             f'review.figures · 실제 그림 순서대로 {len(figures)}개 · {names}')
     for i,(figure,test) in enumerate(zip(figures,r['figures']),1):
         path=f"review.figures {i} · {figure['title']}"
-        keys(test,'setup edge',path=path)
+        keys(test,'setup edge','design',path)
+        if 'design' in test:
+            design=test['design']
+            keys(design,' '.join(DESIGN),path=path+' design')
+            statements={label(design[key],path+' '+key).strip() for key in DESIGN}
+            require(len(statements)==len(DESIGN),path+' 예측과 관찰, 대안, 통제 및 제거 검사를 구분하세요.')
         label(test['setup'],path+' setup')
         label(test['edge'],path+' edge')
         require(test['setup'].strip()!=test['edge'].strip(),path+' 조건과 경계 대조를 나눠 적으세요.')
@@ -857,6 +1093,18 @@ def figure_evidence(figure):
                               for item in figure['items'])
     elif kind=='image':
         yield '  '+figure['alt']
+    elif kind=='experiment':
+        for mode in figure['modes']:
+            samples=mode['frames']
+            ids={figure['start'],0,len(samples)-1,*(stop['index'] for stop in mode['stops'])}
+            yield '  '+mode['name']+' · '+figure['control']+' · '+str(len(samples))+'곳'
+            for j in sorted(ids):
+                frame=samples[j]
+                yield '    '+frame['value']+' → '+frame['alt']+' / '+frame['note']
+                if frame.get('trace'):
+                    for stop in figure['trace']['stops']:
+                        row=frame['trace'][stop['index']]
+                        yield '      '+stop['label']+' · '+row['value']+' / '+row['note']
     elif kind=='model':
         for panel in figure['panels']:
             yield '  '+panel['name']+' / '+panel['alt']
@@ -870,8 +1118,8 @@ def figure_evidence(figure):
             yield '  기준선 '+str(figure['reference'])
         xs=figure['x']
         for i in sorted({figure.get('start',0),0,len(xs)-1}):
-            row=[s['name']+' '+format(s['values'][i],'.6g') for s in figure['series'] if i<len(s['values'])]
-            yield '  '+format(xs[i],'.6g')+' → '+' / '.join(row)
+            row=[s['name']+' '+str(s['values'][i]) for s in figure['series'] if i<len(s['values'])]
+            yield '  '+str(xs[i])+' → '+' / '.join(row)
         for series in figure['series']:
             if 'note' in series:
                 yield '  '+series['name']+' · '+series['note']
@@ -1030,7 +1278,10 @@ def transition_checks(d):
 
 
 def body_tables(d):
-    """Count the fields below each row heading in the narrow layout."""
+    """Inspect all immediately visible tables, including a hero lookup."""
+    hero=d.get('hero')
+    if hero and hero['type']=='table':
+        yield 'hero',hero,len(hero['rows'])*(len(hero['columns'])-1)
     for s in d['sections']:
         for i,b in enumerate(s['blocks'],1):
             if b['type']=='table':
@@ -1047,6 +1298,7 @@ def measurement_grids(d):
         for row in b['rows']:
             for value in row[1:]:
                 plain=re.sub(r'[$*\s]|\\,','',value).replace('−','-')
+                plain=re.sub(r'(?<=\d)(?:,|\{,\})(?=\d{3}(?:\D|$))','',plain)
                 match=numeric.fullmatch(plain)
                 if match:
                     samples.append(match[1])
@@ -1371,17 +1623,24 @@ def reading_notes(d):
             yield '도입에 앞으로 할 일이 나열됐을 수 있습니다. 짧은 상황과 예상 한 가지를 주고 이후의 기호·식 번호는 필요한 줄에 붙이세요.'
         if any(len(s['name'])>18 for s in hero.get('series',hero.get('panels',[]))):
             yield '첫 그림 이름이 깁니다. 범례에는 쉬운 양의 이름만, 전개식과 출처는 해당 본문에 두세요.'
-    dense=[]
+    dense, long_paragraphs = [], []
     for s in d['sections']:
         for i,b in enumerate(s['blocks'],1):
             if b['type']!='p':
                 continue
-            source=b['text']
+            source=b['text'].replace('**','')
             count=len(re.findall(inline,source))
-            if count>=5 or reading_size(source)>125:
+            size=reading_size(source)
+            if count>=5:
                 dense.append(f"{s['id']}#{i}({count}식)")
+            if size>125:
+                long_paragraphs.append(f"{s['id']}#{i}({size}자)")
+    def locations(items):
+        return f'{len(items)}개 · '+', '.join(items[:8])+(' 외' if len(items)>8 else '')
     if dense:
-        yield '문단 안에서 계산이 겹치는 곳 '+str(len(dense))+'개 · '+', '.join(dense[:8])+'. 식은 전개에서 한 번만 보여 주고 그 위아래에는 예상과 해석을 남기세요. 문단만 쪼개지 마세요.'
+        yield '문단에 수식이 몰린 곳 '+locations(dense)+'. 같은 계산을 반복하는지 보세요. 설명에 필요한 기호와 이름은 같이 두세요.'
+    if long_paragraphs:
+        yield '긴 문단 '+locations(long_paragraphs)+' · 식은 한 글자로 셌습니다. 대상이나 조건이 바뀌는지 보세요. 하나의 이유라면 길이만 보고 자르지 마세요.'
     references=sum(len(re.findall(r'\d+\.\d+[-–]\d+',str(b.get('text','')))) for b in blocks)
     if references>5:
         yield '본문의 식 번호가 반복됩니다. 원문으로 돌아갈 기준 번호만 전개 제목에 두고 나머지는 source에 모으세요.'
@@ -1405,7 +1664,12 @@ def reading_notes(d):
         yield '한 문단에 숫자가 몰려 있습니다. 차이는 그림에 맡기고 값·비율·감소율의 반복은 덜어 보세요.'
     if not any(b.get('more') or (b['type']=='detail' and any(t['type']=='detail' or t.get('term') for t in b['blocks'])) for b in all_blocks):
         yield '어려운 대목에서 뜻 → 예시 또는 이유까지 따라갈 필요가 있는지 검토하세요.'
-    if len(d['sections'])>4 or len(d['checks'])>2 or sum(b['type'] in ('derive','plot','table','equation','flow','image','compare','model') for b in blocks)>5:
+    heavy=('derive','plot','table','equation','flow','image','compare','model','experiment')
+    if d.get('collection'):
+        for section in d['sections']:
+            if sum(b['type'] in heavy for b in section['blocks'])>5:
+                yield section['id']+' · 이 글만 읽어도 식이나 도표가 많습니다. 한 질문에서 벗어나는 계산과 비교가 있는지 살펴보세요.'
+    elif len(d['sections'])>4 or len(d['checks'])>2 or sum(b['type'] in heavy for b in blocks)>5:
         yield '짧은 주제라면 기본 경로가 깁니다. 곁가지 계산이나 대조표는 해당 문장 옆의 detail로 옮길 수 있습니다.'
     if len(d['checks'])>1 and len({q['correct'] for q in d['checks']})==1:
         yield '정답 위치가 반복됩니다. 순서가 단서가 되는지 검토하세요.'
@@ -1429,6 +1693,8 @@ def reading_path(d,main_only=False):
     def block(b):
         kind=b['type']
         if kind=='p':
+            if 'subhead' in b:
+                yield '  ─ '+b['subhead']
             yield b['text']
             return
         if kind=='detail':
@@ -1451,6 +1717,9 @@ def reading_path(d,main_only=False):
         elif kind=='table':
             for row in [b['columns'],*b['rows']]:
                 yield '  '+' | '.join(row)
+        elif kind=='experiment':
+            frame=b['modes'][0]['frames'][b['start']]
+            yield '  '+frame['value']+' · '+frame['alt']+' · '+frame['note']
         elif kind in ('model','plot','compare'):
             objects=b[{'model':'panels','plot':'series','compare':'items'}[kind]]
             names=[a['name'] for a in objects]
@@ -1493,6 +1762,21 @@ def reading_path(d,main_only=False):
                 yield from nested(b.get('blocks',b.get('more',[])))
         all_blocks=list(nested([d.get('hero',{}),*[item for s in d['sections'] for item in s['blocks']]]))
         for b in all_blocks:
+            if b.get('type')=='transform':
+                yield '교정 전용 · '+b['title']
+                yield '  '+' = '.join(b['start'])
+                for m in b['moves']:
+                    if 'group' in m: yield '  구간 · '+m['group']
+                    if 'base' in m: yield '  돌아갈 행 · '+str(m['base'])
+                    if 'rule' in m: yield '  전제 · '+m['rule']
+                    if 'given' in m: yield '  함께 쓰는 식 · '+' = '.join(m['given'])
+                    yield '  '+m['title']+' · '+m['why']
+                    for item in m.get('meanings',[]):
+                        if isinstance(item,list):
+                            yield '    $'+item[0]+'$ '+item[1]+' — '+item[2]
+                    yield '  '+' = '.join(m['next'])
+                    for path in m['paths']:
+                        yield '    '+', '.join(path['from'])+' → '+(', '.join(path['to']) if 'to' in path else '소거 '+path['cancel'])
             if 'numericLabel' not in b:
                 continue
             yield '\n## 교정 전용 · 수치 전환 '+b['numericLabel']

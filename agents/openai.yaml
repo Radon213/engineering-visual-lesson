@@ -1,4 +1,4 @@
 interface:
   display_name: "공학 시각 학습 자료"
-  short_description: "공학 원리와 식 전개를 스크롤로 따라가는 한국어 수업 제작과 검산"
-  default_prompt: "$engineering-visual-lesson 스킬로 이 주제를 처음 배우는 학생이 스크롤만으로 이해하고 새 조건에 적용할 수 있게 한국어 오프라인 HTML 수업을 만들어 주세요."
+  short_description: "한국어 공학 수업을 설계하고 글·그림·수식·전이 문제를 함께 검토하고 검산"
+  default_prompt: "$engineering-visual-lesson 스킬로 이 주제를 처음 배우는 학생이 스크롤만으로 이해하고 새 조건에 적용할 수 있게 한국어 오프라인 HTML 수업을 만들어 주세요. 틀리기 쉬운 예측을 먼저 찾고, 이를 가르는 관찰에 필요한 그림과 조작을 선택해 검산해 주세요."

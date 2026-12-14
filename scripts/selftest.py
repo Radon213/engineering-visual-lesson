@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline smoke and negative tests for an unpacked skill. No dependency installs."""
 import json
+from copy import deepcopy
 import subprocess
 import sys
 import tempfile
@@ -22,10 +23,414 @@ def run(folder, source, target, good=True, reason=None):
         raise RuntimeError(source.name+' 예상과 다른 진단 '+r.stdout+r.stderr)
 
 
+def connection_checks(work):
+    """Use a non-control problem to break one visible correspondence at a time."""
+    path=work/'두 층의 벽.json'
+    subprocess.check_call([sys.executable,'-B',REF/'connected-example.py',path],cwd=work)
+    if path.read_bytes()!=(REF/'coupled.json').read_bytes():
+        raise ValueError('연결 문단의 예제와 생성 원고가 다릅니다.')
+    draft=json.loads(path.read_text(encoding='utf8'))
+    path.with_suffix('.motion.json').write_bytes((REF/'coupled.motion.json').read_bytes())
+    run(work,path,work/'연결 검사.html')
+    for flag in ('--check','--links','--prose','--visual','--focus','--review','--proof'):
+        r=subprocess.run([sys.executable,'-B',RENDER,path,flag],text=True,capture_output=True,cwd=work)
+        if r.returncode:
+            raise ValueError('열전달 예제 '+flag+' '+r.stdout+r.stderr)
+        if flag=='--links' and '일반 문단의 지시 표현 후보' not in r.stdout:
+            raise ValueError('설명 사이에 끼어 있는 일반 문단도 대조하세요.')
+    from connections import reread
+    sample=[dict(type='p',text='목표는 오른쪽에 있습니다.'),
+            dict(type='p',text='이 수식은 어디에서 나왔을까요?'),
+            dict(type='equation'), dict(type='p',text='오른쪽 괄호를 풉니다.'),
+            dict(type='p',text='마지막 항을 보세요.'),
+            dict(type='p',text='이 항을 확인합니다.',links={'example':'이 항'})]
+    excerpts=list(reread({'sections':[dict(id='demo',blocks=sample)]}))
+    if len(excerpts)!=3 or '앞 자료 없음' not in excerpts[0] or 'equation #3' not in excerpts[1]:
+        raise ValueError('일반 문단의 검토 위치가 잘못되었습니다.')
+    def first(b):
+        return b[3]['modes'][0]['frames'][0]
+    def target(b,key):
+        return next(m for m in first(b)['marks'] if m[1]==key)
+    # No match can be satisfied solely by the legend or a valid default.
+    tests=[
+        ('인용 없음',lambda b:b[2].update(text='두께가 같아도 온도 차는 다를 수 있습니다.'),'같은 이름과 식'),
+        ('기호 뒤섞기',lambda b:b[2].update(text=b[2]['text'].replace('D_L','D_R')),'같은 이름과 식'),
+        ('인용 반복',lambda b:b[2].update(text=b[2]['text']*2),'같은 이름과 식'),
+        ('다른 문단 삽입',lambda b:b.insert(3,deepcopy(b[6])),'바로 뒤'),
+        ('대상 없는 연결',lambda b:b[2].update(links={}),'관찰할 항'),
+        ('겹친 이름',lambda b:b[4]['parts'][4].update(note='왼쪽 온도 차'),'정확히 하나'),
+        ('두 항 같은 색',lambda b:b[4]['parts'][4].update(tone='blue'),'고유한'),
+        ('첫 조건에서만 도형 없음',lambda b:first(b)['marks'].remove(target(b,'left')),'짚을 수 없습니다'),
+        ('한 조건의 설명 훼손',lambda b:target(b,'left-label').__setitem__(4,'오른쪽 온도 차'),'왼쪽 온도 차'),
+        ('표식 강조 어긋남',lambda b:target(b,'right').__setitem__(6,'blue'),'강조가 어긋'),
+        ('말풍선만 표시',lambda b:b[4]['parts'][0].pop('explain'),'각 항 밑'),
+        ('끝 식 부호 바꿈',lambda b:b[13]['moves'][-1]['next'].__setitem__(0,'-'+b[13]['moves'][-1]['next'][0]),'마지막 변환 결과'),
+        ('풀이 생략',lambda b:b[13]['moves'][0].pop('meanings'),'항의 뜻'),
+        ('조건 다름',lambda b:b[11].update(control='왼쪽 열전도율'),'두 그림 이상'),
+        ('다른 초기 조건',lambda b:b[11].update(start=0),'두 그림 이상'),
+        ('연동 상대 없음',lambda b:b[10].pop('sync'),'두 그림 이상'),
+        ('잘못된 표식 이름',lambda b:b[2]['links'].update({'id-label':'경계 온도'}),'표식 이름'),
+        ('누락된 식',lambda b:b.pop(4),'바로 뒤')]
+    # Old button-only manuscripts must still report errors in pairs of named
+    # examples. Test them separately so the continuous data doesn't mask a
+    # missing label or an unmatched target in the first example.
+    legacy=deepcopy(draft)
+    for b in legacy['sections'][0]['blocks']:
+        if b.pop('sweep',None):
+            for frame in b['modes'][0]['frames']:
+                frame['marks']=[m for m in frame['marks'] if m[0]!='prop']
+    old=work/'이산 조건.json'
+    old.write_text(json.dumps(legacy),encoding='utf8')
+    old.with_suffix('.motion.json').write_bytes((REF/'coupled.motion.json').read_bytes())
+    run(work,old,work/'이산 조건.html')
+    def axis(b):
+        return b[3]['sweep']
+    scrub=[
+        ('경계 누락',lambda b:axis(b)['at'].__setitem__(0,1),'대표 지점'),
+        ('좌표 바꿈',lambda b:axis(b)['rows'][0].__setitem__(1,41),'대표 그림'),
+        ('문구 누락',lambda b:axis(b).update(between=[]),'경계 사이의 설명 수'),
+        ('서로 다른 단위',lambda b:axis(b)['display'].__setitem__(3,'초'),'두 그림 이상'),
+        ('한 그림만 연속',lambda b:b[11].pop('sweep'),'두 그림 이상'),
+        ('필드 중복',lambda b:axis(b)['fields'].append(axis(b)['fields'][0]),'좌표 번호'),
+        ('행 순서 바꿈',lambda b:axis(b)['rows'].reverse(),'좌표별 표본'),
+        ('표식 종류 변경',lambda b:axis(b)['fields'].__setitem__(0,[0,0]),'움직일 수 없는 필드'),
+        ('그림 밖 조작',lambda b:b[11]['sweep'].update(grab=[140,358,40,90]),'범위와 폭'),
+        ('조작 대상 누락',lambda b:axis(b)['grab'].update(mark='absent'),'물체는 하나'),
+        ('정지한 축',lambda b:axis(b)['grab'].update(axis='x',band=[40,80]),'선택한 축'),
+        ('두 손가락 폭',lambda b:axis(b)['grab'].update(band=[1,300]),'대상을 잡을 폭')]
+    changed=work/'훼손.json'
+    for index,(name,mutate,reason) in enumerate(tests+scrub):
+        doc=deepcopy(legacy if index<len(tests) else draft)
+        mutate(doc['sections'][0]['blocks'])
+        changed.write_text(json.dumps(doc),encoding='utf8')
+        try:
+            run(work,changed,work/'잘못된 연결.html',False,reason)
+        except RuntimeError as e:
+            raise RuntimeError(name+' · '+str(e)) from e
+    print('연결 원고 · 이산 조건과 연속 조절 · 독립 생성과 손상 사례',len(tests)+len(scrub),'건 통과')
+
+
+
+def experiment_checks(work):
+    """Check the portable example and invisible author decisions offline."""
+    sample=work/'비교.json'
+    subprocess.check_call([sys.executable,'-B',REF/'experiment-example.py',sample],cwd=work)
+    draft=json.loads(sample.read_text(encoding='utf8'))
+    output=work/'비교.html'
+    run(work,sample,output)
+    if draft['review']['figures'][0]['design']['belief'] in output.read_text(encoding='utf8'):
+        raise ValueError('학생 파일에 저자 가설이 포함됐습니다.')
+    def inspect(obj,good=True):
+        sample.write_text(json.dumps(obj),encoding='utf8')
+        r=subprocess.run([sys.executable,'-B',RENDER,sample,'--visual'],text=True,capture_output=True,cwd=work)
+        if (r.returncode==0)!=good or 'Traceback' in r.stderr:
+            raise ValueError('그림 선택 검사 '+r.stderr)
+    inspect(draft)
+    old=deepcopy(draft)
+    old['review']['figures'][0].pop('design')
+    inspect(old,False)
+    run(work,sample,work/'기존 원고.html')  # old author notes remain compatible
+    text=deepcopy(draft)
+    text.pop('hero')
+    text['review']['figures']=[]
+    inspect(text,False)
+    text['review']['omitted']=[dict(section='together',candidate='합의 막대 하나',
+          reason='두 봉우리가 달라지는 시각을 보여 주지 못한다.',evidence='두 파형이 동시에 꼭대기에')]
+    inspect(text)
+    text['review']['omitted'][0]['evidence']='접힌 보충에만 있는 말'
+    inspect(text,False)
+    def reject(edit,diagnostic):
+        source=deepcopy(draft)
+        fig=source['hero']
+        group=fig['modes'][0]
+        edit(fig,group,group['frames'][0],source['review']['figures'][0]['design'])
+        sample.write_text(json.dumps(source),encoding='utf8')
+        run(work,sample,work/'만들면 안 되는 그림.html',False,diagnostic)
+    reject(lambda b,m,f,d:d.update(fixed=d['belief']),'구분하세요')
+    reject(lambda b,m,f,d:b.update(drag=[0,0,0,40]),'조절할 영역')
+    reject(lambda b,m,f,d:b.update(start=-1),'첫 상태 번호')
+    reject(lambda b,m,f,d:b['modes'].append(dict(m,name='둘',frames=m['frames'][:-1])),'조절축')
+    reject(lambda b,m,f,d:m['stops'][1].update(index=0),'서로 다른 비교')
+    reject(lambda b,m,f,d:m.update(frames=[f]*49),'도형과 그 이유')
+    reject(lambda b,m,f,d:f['marks'].append(['point','sample0',1,1,'ink',1,'dot']),'이름 중복')
+    reject(lambda b,m,f,d:f['marks'].append(['line','',-1,1,1,1,'ink',1,False]),'좌표 범위')
+    reject(lambda b,m,f,d:f['marks'].append(['label','',100,100,'글자','ink','end',9]),'글자 크기')
+    reject(lambda b,m,f,d:f['marks'].append(['line','',3,3,4,5,'url(#x)',1,False]),'표식 색')
+    reject(lambda b,m,f,d:f['marks'].append(['script','',0]),'알 수 없는 도형')
+    reject(lambda b,m,f,d:f.update(alt=f['value']),'대체 설명')
+    from scene import Drawing, trace
+    trial=draft['hero']
+    trial['trace']=trace('표본 이동','관찰점',0,[('처음',0),('끝',1)],band=(22,98))
+    for f in trial['modes'][0]['frames']:
+        f['trace']=[]
+        for x in (24,260):
+            overlay=Drawing()
+            overlay.dot(x,170,name='cursor')
+            f['trace'].append(overlay.instant(x,str(x),'관찰점을 가로축에 맞춘다.'))
+    inspect(draft)
+    run(work,sample,work/'추적.html')
+    reject(lambda b,m,f,d:f['trace'][1].update(x=24),'왼쪽부터 증가')
+    reject(lambda b,m,f,d:f.update(trace=f['trace'][:1]),'추적축 눈금')
+    reject(lambda b,m,f,d:b['trace'].update(areas=['sample0']),'다각형')
+    reject(lambda b,m,f,d:b['trace'].update(hide=['nonexistent']),'대상 이름')
+    reject(lambda b,m,f,d:b['trace'].update(hide=['flow'],areas=['flow']),'숨길 수')
+    reject(lambda b,m,f,d:b['trace'].update(band=[98,22]),'추적 높이')
+    reject(lambda b,m,f,d:f['trace'][0].update(onclick='unallowed'),'추적 순간')
+    reject(lambda b,m,f,d:m['frames'][b['start']].update(trace=[]),'첫 조건에 추적')
+    print('시각 실험 · 일반 수업, 저자 기록, 생략 이유와 잘못된 그림 거부 통과')
+
+
+def motion_checks(work):
+    # This test intentionally uses just the Python standard library.
+    trial=work/'다른 원고.json'
+    for ext in ['.json','.motion.json','.choreography.json']:
+        trial.with_suffix(ext).write_bytes((REF/('charging'+ext)).read_bytes())
+    target=work/'벡터.html'
+    run(work,trial,target,reason='Manim')
+    if '"_motion":' not in target.read_text(encoding='utf8'):
+        raise RuntimeError('벡터가 HTML에서 누락됐습니다.')
+    vectors=trial.with_suffix('.motion.json')
+    original=json.loads(vectors.read_text(encoding='utf8'))
+    def reject(edit,reason):
+        doc=deepcopy(original)
+        edit(doc)
+        vectors.write_text(json.dumps(doc),encoding='utf8')
+        run(work,trial,work/'잘못된 벡터.html',False,reason)
+    def line(data):
+        return data['groups'][0][0]['beats'][0]['tracks'][0]
+    reject(lambda s:s['groups'][0].pop(),'단계 수 불일치')
+    reject(lambda s:s['shapes'].append('<path/>'),'윤곽선')
+    reject(lambda s:line(s)[3].pop(),'좌표·시간·색')
+    reject(lambda s:line(s).__setitem__(2,-1),'좌표·시간·색')
+    reject(lambda s:line(s)[3].__setitem__(4,1001),'좌표·시간·색')
+    reject(lambda s:line(s).__setitem__(1,len(s['shapes'])),'좌표·시간·색')
+    vectors.write_bytes((REF/'charging.motion.json').read_bytes())
+    plan=trial.with_suffix('.choreography.json')
+    modified=json.loads(plan.read_text(encoding='utf8'))
+    modified['atoms']['rate']='y'
+    plan.write_text(json.dumps(modified),encoding='utf8')
+    run(work,trial,work/'미갱신.html',False,'원고 또는 연출')
+    plan.write_bytes((REF/'charging.choreography.json').read_bytes())
+    text=json.loads(trial.read_text(encoding='utf8'))
+    text['sections'][2]['blocks'][1]['blocks'][1]['title']+=' (수정)'
+    trial.write_text(json.dumps(text),encoding='utf8')
+    run(work,trial,work/'미갱신.html',False,'원고 또는 연출')
+    plain=work/'대조.html'
+    subprocess.run([sys.executable,'-B',str(RENDER),str(trial),str(plain),'--plain'],
+                   cwd=work,check=True,capture_output=True)
+    if '"_motion":' in plain.read_text(encoding='utf8'):
+        raise RuntimeError('--plain에 이전 벡터가 남아 있습니다.')
+
+
+def prose_checks(work):
+    """Only the same scene's own uncollapsed prose may support an argument."""
+    sample=REF/'prose-example.json'
+    source=json.loads(sample.read_text(encoding='utf8'))
+    first=source['review']['prose'][0]
+    src=work/'한글 문단.json'
+
+    def report(path,mode='--prose',ok=True):
+        p=subprocess.run([sys.executable,'-B',str(RENDER),str(path),mode],
+                         cwd=work,capture_output=True,encoding='utf8')
+        if ok != (p.returncode==0) or 'Traceback' in p.stderr:
+            raise RuntimeError('문단 검사 실행 오류 '+p.stdout+p.stderr)
+        return p.stdout+p.stderr
+
+    text=report(sample)
+    for label in ('〔이유를 가림〕','남은 비율 ▢는','이유 #8',first['why'],'인용 대조 2곳'):
+        if label not in text:
+            raise RuntimeError('문단 가리기와 복원 오류 '+label)
+    if 'v2 전용' not in report(REF/'rc-example.json',ok=False):
+        raise RuntimeError('이전 버전의 --prose 처리 오류')
+    probe=deepcopy(source)
+    probe['sections'][0]['blocks'].append(dict(type='p',text=(
+        '비용 **차이**은 작습니다. 질량는 같습니다. 잔차이 작습니다. 행렬를 곱합니다. '
+        '속도과 거리를 잽니다. 모은 값은 걷는 동안 그대로입니다. 온도가 높이 솟습니다. '
+        '수식 안의 $\\text{차이은}$ 표기는 읽지 않습니다.')))
+    src.write_text(json.dumps(probe),encoding='utf8')
+    suggestions=[line for line in report(src).splitlines() if '조사 후보' in line]
+    if len(suggestions)!=5 or any('조사 후보 '+v+' ·' not in line for line,v in
+            zip(suggestions,('차이는','질량은','잔차가','행렬을','속도와'))):
+        raise RuntimeError('조사 후보 대조 실패 '+repr(suggestions))
+    # Removing an optional audit must not change any byte in the reader.
+    clean=deepcopy(source)
+    del clean['review']['prose']
+    src.write_text(json.dumps(clean),encoding='utf8')
+    if 'review.prose' not in report(src,ok=False):
+        raise RuntimeError('미기록 원고를 --prose에서 통과시켰습니다.')
+    run(work,src,work/'읽기.html')
+    if (work/'읽기.html').read_bytes()!=(work/'prose-example.html').read_bytes():
+        raise RuntimeError('교정 메모가 학생 화면에 남았습니다.')
+
+    def reject(draft,reason='review.prose'):
+        src.write_text(json.dumps(draft),encoding='utf8')
+        run(work,src,work/'거부.html',False,reason)
+
+    partial=deepcopy(source)
+    partial['review']['prose'].pop()
+    src.write_text(json.dumps(partial),encoding='utf8')
+    if '빠진 글' not in report(src,ok=False):
+        raise RuntimeError('독립된 글의 누락을 발견하지 못했습니다.')
+    for item in (
+            dict(section='missing'),dict(entry=first['limit'],limit=first['entry'],why='물을 담은 잔을'),
+            dict(why=first['entry']),dict(why='다른 문장입니다.'),dict(why='남은 비율 $e^{-k'),
+            dict(why=source['review']['prose'][1]['why']),dict(why='$e^{-kt}$'),
+            dict(why='식탁에 두고 나왔습니다.'),dict(limit='고르게 섞이고',misread='고르게 섞이고'),
+            dict(why=source['checks'][0]['prompt']),dict(ask='아'),dict(misread=first['ask']),
+            dict(why='가린 이유입니다.'),dict(why='수식안문구'),dict(limit='같은 온도입니다.')):
+        test=deepcopy(source)
+        p=test['sections'][0]['blocks']
+        p.append({'type':'detail','title':'접힌 검산','blocks':[{'type':'p','text':'가린 이유입니다.'}]})
+        p.append({'type':'p','text':r'앞에서 같은 온도입니다. 기호는 $\text{수식안문구}$입니다.'})
+        test['review']['prose'][0].update(item)
+        reject(test)
+    doubled=deepcopy(source)
+    doubled['review']['prose'].append(first)
+    reject(doubled)
+    # A heading may guide a second reading, never stand in for a premise.
+    heading=deepcopy(source)
+    marker='처음 차이의 부호를 결정하는 기준'
+    heading['sections'][0]['blocks'][4]['subhead']=marker
+    src.write_text(json.dumps(heading),encoding='utf8')
+    if marker not in report(src,'--proof') or marker in report(src):
+        raise RuntimeError('소제목 교정 경로 분리 실패')
+    heading['review']['prose'][0]['why']=marker
+    reject(heading)
+    heading['sections'][0]['blocks'][4]['subhead']='$x$'
+    reject(heading,'subhead')
+    # Test the cause of a diagnostic. A verbal paragraph cannot have zero crowded equations.
+    long=deepcopy(source)
+    long['sections'][0]['blocks'][0]['text']+=' 다음에도 온도를 잽니다.'*13
+    src.write_text(json.dumps(long),encoding='utf8')
+    notes=report(src,'--check')
+    if '긴 문단' not in notes or '0식' in notes:
+        raise RuntimeError('장문을 수식 밀집으로 잘못 분류했습니다.')
+    print('초독 교정 · 본문 인용, 가리기, 누락·위장 방지, 저자 기록 분리 통과')
+
+
+
+def release_checks(work):
+    """Exercise the public CLI in isolation, including drafts that still need to build."""
+    import math
+    import re
+
+    def fixture(name):
+        return json.loads((REF/(name+'.json')).read_text(encoding='utf8'))
+
+    source=work/'과목 적용.json'
+    output=source.with_suffix('.html')
+    marker=b'preserve the author output'
+    output.write_bytes(marker)
+    failed=[]
+    def probe(data,reason=None,mode='--audit'):
+        before=json.dumps(data,ensure_ascii=False).encode('utf8')
+        source.write_bytes(before)
+        r=subprocess.run([sys.executable,'-B',RENDER,source,mode],cwd=work,
+                         capture_output=True,encoding='utf8')
+        if source.read_bytes()!=before or output.read_bytes()!=marker:
+            raise RuntimeError(mode+' 원고 또는 기존 HTML 변경')
+        if (reason is None)!=(r.returncode==0) or 'Traceback' in r.stderr or (reason and reason not in r.stderr+r.stdout):
+            raise RuntimeError(f'{mode} 기대 진단 {reason} / {r.stdout} {r.stderr}')
+        if reason:
+            failed.append(reason)
+        return r.stdout
+
+    def block(data,kind):
+        def visit(items):
+            for b in items:
+                if b['type']==kind:
+                    yield b
+                yield from visit(b.get('blocks',b.get('more',[])))
+        return next(visit(b for s in data['sections'] for b in s['blocks']))
+
+    base=fixture('charging')
+    for key in ('retained','feasible'):
+        d=deepcopy(base)
+        del d['review']['checks'][0][key]
+        probe(d,key)
+    d=deepcopy(base)
+    d['review']['checks'][0]['options'].pop()
+    probe(d,'정답과 오답')
+    d=deepcopy(base)
+    del block(d,'equation')['parts'][0]['explain']
+    probe(d,'explain')
+    d=deepcopy(base)
+    del block(d,'transform')['moves'][0]['meanings']
+    probe(d,'meanings')
+    d=deepcopy(base)
+    del d['review']['prose']
+    probe(d,'prose')
+    d=deepcopy(base)
+    del d['review']['figures'][0]['design']
+    probe(d,'design')
+    d=deepcopy(base)
+    del d['review']
+    probe(d,'review')
+    probe(d,mode='--check')
+    run(work,source,work/'기록 없는 초고.html')
+    if '비대상' not in probe(fixture('quality')):
+        raise RuntimeError('검사 비대상 안내 누락')
+
+    # Same magnitudes with opposite signs used to pass an implicit 1e-6 absolute tolerance.
+    d=fixture('sensor')
+    d['verify']=[dict(expr='-2e-9',expected=2e-9)]
+    probe(d,'verify 0 계산값')
+    d['verify']=[dict(expr='1e12+10',expected=1e12)]
+    probe(d,'허용차')
+    d['verify']=[dict(expr='0.1+0.2-0.3',expected=0)]
+    probe(d,'atol')
+    for bad in ['log1p(-1)','1/0','atan2(0,0)','sqrt(-1)','1e308*100']:
+        d['verify']=[dict(expr=bad,expected=0)]
+        probe(d,'verify 0 계산식')
+    d['verify']=[dict(expr='1e12+10',expected=1e12,rtol=1e-10),
+                 dict(expr='0.1+0.2-0.3',expected=0,atol=1e-15),
+                 dict(expr='1/3',expected=.333,atol=.0005),
+                 dict(expr='expm1(1e-18)',expected=1e-18),
+                 dict(expr='log1p(1e-18)',expected=1e-18),
+                 dict(expr='atan2(1,-1)',expected=math.pi*3/4),
+                 dict(expr='hypot(3e200,4e200)',expected=5e200,rtol=1e-14)]
+    probe(d)
+    d['verify'][0]['rtol']=-1
+    probe(d,'rtol')
+    d['verify'][0].update(expected=1e308,rtol=1e300)
+    probe(d,'허용차')
+    d=fixture('sensor')
+    s=d['hero']['series'][0]
+    s.update(values=[1e-9,2e-9,0,3e-9],expect=[[0,-1e-9],[2,0]])
+    probe(d,'x=1000')
+    s['expect']=[[0,1.001e-9,0,.002],[2,1e-18,2e-18]]
+    probe(d,mode='--check')
+    s['expect'][0][2]=True
+    probe(d,'atol')
+    d=fixture('sensor')
+    d['hero']['x']=[10**17+i for i in range(4)]
+    probe(d,'오름차순')
+    d=fixture('quality')
+    d['hero']=deepcopy(block(d,'table'))
+    probe(d,'review.lookups')
+    d['review']['lookups']={d['hero']['title']:'합계 행에서 경고 열과 전체 열을 찾습니다.'}
+    probe(d)
+    d['hero']['layout']='not-a-layout'
+    probe(d,'layout')
+    for generator in ['lever-example','connected-example','experiment-example']:
+        r=subprocess.run([sys.executable,'-B',REF/(generator+'.py'),source],
+                         cwd=work,capture_output=True,encoding='utf8')
+        if not r.returncode or json.loads(source.read_text(encoding='utf8'))!=d or 'Traceback' in r.stderr:
+            raise RuntimeError(generator+' 기존 원고 보호 실패')
+    # Inspect the embedded data, not a string in the bundled JavaScript.
+    run(work,REF/'sensor.json',output)
+    payload=json.loads(re.search('id="lesson-data">(.*?)</script>',output.read_text(encoding='utf8'))[1])
+    if {'verify','constants','review'} & payload.keys() or payload['hero']!=fixture('sensor')['hero']:
+        raise RuntimeError('저자 기록이 노출되거나 계측 표본이 달라졌습니다.')
+    print('출고 검사 · 기록·수치·계측·표·초고·덮어쓰기 방지 · 잘못된 입력',len(failed),'건 거부 통과')
+
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='engineering lesson ') as tmp:
         work=Path(tmp)
-        for name in ['charging','wall','difference','pages','flow','grade','rc-example']:
+        release_checks(work)
+        for name in ['charging','wall','difference','pages','flow','grade','rc-example','prose-example']:
             result=work/(name+'.html')
             run(work,REF/(name+'.json'),result)
             if '<!--LESSON_DATA-->' in result.read_text(encoding='utf8') or 'id="lesson-data"' not in result.read_text(encoding='utf8'):
@@ -44,6 +449,58 @@ def main():
                     raise RuntimeError('기본 경로 교정 오류 '+name)
         small=(REF/'manuscript.md').read_text(encoding='utf8').split('```json')[1].split('```')[0]
         src=work/'새 수업 원고.json'
+        # Use the actual distributable example. Invalid motion maps must fail
+        # before an HTML file is created, with a useful author-facing reason.
+        circuit=json.loads((REF/'charging.json').read_text(encoding='utf8'))
+        prose_checks(work)
+        connection_checks(work)
+        experiment_checks(work)
+        motion_checks(work)
+        example=deepcopy(circuit)
+        sample=(REF/'transform.md').read_text(encoding='utf8').split('```json')[1].split('```')[0]
+        example['sections'][2]['blocks'][1]['blocks'][1]=json.loads(sample)
+        src.write_text(json.dumps(example,ensure_ascii=False),encoding='utf8')
+        run(work,src,work/'부분식.html')
+        invalid=[
+            ('[기호식, 짧은 뜻, 풀이]',lambda t,a,b,c:a.update(meanings=[['s','현재 위치']])),
+            ('연결 기호',lambda t,a,b,c:a.update(meanings=['→',['s','현재 위치','현재의 위치입니다.']])),
+            ('연결 기호',lambda t,a,b,c:a.update(meanings=[['s','위치','위치입니다.'],'+'])),
+            ('표시할 식',lambda t,a,b,c:a.update(meanings=[[r'\pick{x}{s}','현재 위치','위치입니다.']])),
+            ('1~3개',lambda t,a,b,c:a.update(meanings=[['s','위치','위치입니다.']]*4)),
+            ('together',lambda t,a,b,c:b['paths'][0].update(together='yes')),
+            ('이 식에 없는 부분식',lambda t,a,b,c:a['paths'][0].update({'from':['missing']})),
+            ('이 식에 없는 부분식',lambda t,a,b,c:b['paths'][0].update(to=['missing'])),
+            ('도착 또는 소거',lambda t,a,b,c:b['paths'][0].update(cancel='0')),
+            ('도착 또는 소거',lambda t,a,b,c:b['paths'][0].pop('to')),
+            ('중복 또는 겹친',lambda t,a,b,c:a['paths'][1].update({'from':['source']})),
+            ('중복 또는 겹친',lambda t,a,b,c:c['paths'][0].update({'from':['rate','negative','value']})),
+            ('여러 항이 동시에',lambda t,a,b,c:b['paths'][0].update(to=['negative','rate'])),
+            ('중복',lambda t,a,b,c:t['start'].__setitem__(0,r'\pick{source}{v}')),
+            ('빈 부분식',lambda t,a,b,c:t['start'].__setitem__(0,r'\pick{extra}{ }')),
+            ('부분식',lambda t,a,b,c:t['start'].__setitem__(0,r'\pick{1-invalid}{x}')),
+            ('출발이나 도착에 쓰이지',lambda t,a,b,c:t['start'].__setitem__(0,r'\pick{extra}{v}')),
+            ('상쇄는 0',lambda t,a,b,c:b.update(paths=[{'from':['minus'],'cancel':'0'}])),
+            ('상쇄는 0',lambda t,a,b,c:b.update(paths=[{'from':['constant','minus'],'cancel':'2'}])),
+            ('출발식 번호',lambda t,a,b,c:b.update(base=2)),
+            ('새 구간',lambda t,a,b,c:b.update(base=0)),
+            ('경로 이름',lambda t,a,b,c:a['paths'][1].pop('label')),
+            ('서로 다른',lambda t,a,b,c:a['paths'][1].update(label=a['paths'][0]['label'])),
+            ('함께 쓰는 식에 겹친',lambda t,a,b,c:c.update(given=['y',r'\pick{rate}{z}'])),
+            ('함께 쓰는 식에 쓰이지',lambda t,a,b,c:c['given'].__setitem__(0,r'\pick{z}{y}')),
+            ('우변의 최상위',lambda t,a,b,c:c['next'].__setitem__(1,r'\pick{result}{a\evcut +b}')),
+            ('우변의 최상위',lambda t,a,b,c:c['next'].__setitem__(0,r'a\evcut+b')),
+            ('우변의 최상위',lambda t,a,b,c:c['next'].__setitem__(1,r'a\evcut \evcut+b')),
+            ('다음 연산자',lambda t,a,b,c:c['next'].__setitem__(1,r'a\evcutb')),
+            ('좌우변 두 칸',lambda t,a,b,c:c.update(next=['x'])),
+            ('직접 HTML',lambda t,a,b,c:c['next'].__setitem__(0,r'\htmlData{evslot=z}{z}')),
+        ]
+        for reason,mutate in invalid:
+            bad=deepcopy(circuit)
+            t=bad['sections'][2]['blocks'][1]['blocks'][1]
+            mutate(t,*t['moves'])
+            src.write_text(json.dumps(bad,ensure_ascii=False),encoding='utf8')
+            run(work,src,work/'bad-motion.html',False,reason)
+        print('전개 연결 및 표기 오류 거절',len(invalid),'건')
         src.write_text(small,encoding='utf8')
         run(work,src,work/'논리.html')
         def focus(data,code):
@@ -507,7 +964,7 @@ def main():
         run(work,src,work/'안전한 삽입.html')
         if sample['intro'] in (work/'안전한 삽입.html').read_text(encoding='utf8'):
             raise RuntimeError('스크립트 닫기 문자열 처리 실패')
-        print('새 과목 예제 6개와 기존 예제 재생성 일치 · 최소 예제 · 잘못된 원고',
+        print('교과·설명 예제와 기존 예제 재생성 일치 · 최소 예제 · 잘못된 원고',
               len(cases)+3+len(rejected_reviews),'개 거부 · 검산 기록 분리와 데이터 삽입 검사 통과')
 
 
