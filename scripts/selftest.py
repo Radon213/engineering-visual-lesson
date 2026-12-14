@@ -412,6 +412,18 @@ def release_checks(work):
     probe(d)
     d['hero']['layout']='not-a-layout'
     probe(d,'layout')
+    d=deepcopy(base)
+    d['intro']=d['intro']+' 종료 시각 t_f까지 확인합니다.'
+    probe(d,'그대로 노출')
+    d=deepcopy(base)
+    d['sections'][0]['blocks'][0]['text']+=' 잔차 함수 잔차 함수를 봅니다.'
+    probe(d,'중복')
+    d=fixture('wall')
+    d['sections'][0]['blocks'].append({'type':'derive','title':'등호 연쇄 시험','steps':[
+        {'lhs':r'J','rhs':[{'id':'a','tex':r'k+4/k','tone':'ink'}],'why':'비용 식에서 출발합니다.'},
+        {'lhs':r'\frac{dJ}{dk}=0','rhs':[{'id':'b','from':['a'],'tex':r'k^*=2','tone':'ink'}],'why':'극값에서 0으로 둡니다.'}
+    ]})
+    probe(d,'등호 연쇄')
     for generator in ['lever-example','connected-example','experiment-example']:
         r=subprocess.run([sys.executable,'-B',REF/(generator+'.py'),source],
                          cwd=work,capture_output=True,encoding='utf8')

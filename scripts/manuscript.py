@@ -939,12 +939,25 @@ def notation_checks(d):
                     and not re.search(r'변화|오차|증감|편차|차이|차분|부호|비교|빼기|로그|dB|기준|잔차|미분|차감|차이율|상대',title)):
                 yield f"{figure['title']} · {title} · 음수 표본 {min(values):.6g}이 있습니다. 방향을 갖는 양이면 크기 대신 부호와 기준 방향을 읽을 수 있게 하세요."
     def prose():
+        yield '제목',d['title']
         yield '도입',d['intro']
         for s in d['sections']:
+            yield f"{s['id']} 제목",s['title']
             for i,b in enumerate(s['blocks'],1):
                 key=f"{s['id']}#{i}"
                 if b['type']=='p':
                     yield key,b['text']
+                if b['type']=='experiment' and b.get('text'):
+                    yield key+' 연결 문단',b['text']
+                if b['type']=='table':
+                    for ci,col in enumerate(b['columns'],1):
+                        yield f'{key} 열 {ci}',col
+                    for ri,row in enumerate(b['rows'],1):
+                        for ci,cell in enumerate(row,1):
+                            yield f'{key} {ri}행 {ci}열',cell
+                for field in ('title','caption','control'):
+                    if isinstance(b.get(field),str) and b[field]:
+                        yield f'{key} {field}',b[field]
                 for j,step in enumerate(b.get('steps',[]),1):
                     for field in ('why','whyNum'):
                         if field in step:
@@ -953,16 +966,34 @@ def notation_checks(d):
             yield f'연습 {i}',q['prompt']
             for j,item in enumerate(q['feedback'],1):
                 yield f'연습 {i} 해설 {j}',item
+    raw_math=re.compile(
+        r'(?<![A-Za-z0-9_\\])(?:'
+        r'[A-Za-zΑ-Ωα-ω∂δΔ]_(?:\{[^{}]+\}|[A-Za-z0-9]{1,3})'
+        r'|[A-Za-zΑ-Ωα-ω∂δΔ]\^(?:\{[^{}]+\}|\*|[0-9T])'
+        r')(?![A-Za-z0-9_])')
+    dup_ko=re.compile(r'(?<![가-힣])(?:([가-힣]{2,}\s+[가-힣]{2,})\s+\1|([가-힣]{2,})\s+\2(?![가-힣]))')
     for where,line in prose():
         plain=re.sub(r'\$[^$]*\$',' ',line)
-        if re.search(r'코드|파일명|파일 이름|변수명|변수 이름|문자열|식별자|원시 표기|연산자|명령어|레지스터|핀 이름',plain):
-            continue
-        # Raw grouped exponents and subscript braces are strong signals.
-        # Plain underscores, control sequences and other ambiguous tokens
-        # belong in the advisory only.
-        hit=next((m for m in _exposed_index.finditer(plain) if '{' in m[0] or '^(' in m[0]),None)
-        if hit:
-            yield f'{where} · {hit[0]} 그대로 노출 · 의미를 말로 읽거나 $...$ 안에서 조판하세요. 소스 코드라면 본문에 용도를 밝히세요.'
+        if not re.search(r'코드|파일명|파일 이름|변수명|변수 이름|문자열|식별자|원시 표기|연산자|명령어|레지스터|핀 이름|JSON|HTML|CSS|Python',plain):
+            hit=next((m for m in _exposed_index.finditer(plain) if '{' in m[0] or '^(' in m[0]),None)
+            if not hit and re.search(r'[가-힣δΔ∂≤≥±]',plain):
+                hit=raw_math.search(plain)
+            if hit:
+                yield f'{where} · {hit[0]} 그대로 노출 · 의미를 말로 읽거나 $...$ 안에서 조판하세요. 소스 코드라면 본문에 용도를 밝히세요.'
+        if where.endswith('연결 문단') or '#' in where and not any(k in where for k in ('열','title','caption','control')):
+            dup=dup_ko.search(plain.replace('**',''))
+            if dup:
+                yield f'{where} · 같은 한국어 이름 중복 · “{dup[0]}” · 한 번만 자연스럽게 이어 쓰세요.'
+    for s in d['sections']:
+        for i,b in enumerate(s['blocks'],1):
+            if b['type']!='derive':
+                continue
+            for j,step in enumerate(b['steps'],1):
+                lhs=step.get('lhs','')
+                rhs_items=step.get('rhs',[])
+                rhs_txt=' '.join(r['tex'] if isinstance(r,dict) else str(r) for r in rhs_items) if isinstance(rhs_items,list) else str(rhs_items)
+                if step.get('op','=')=='=' and re.search(r'=\s*(?:0|\\mathbf\{0\})\s*$',lhs) and '=' in rhs_txt:
+                    yield f"{s['id']}#{i} {j}줄 · 방정식 등호 연쇄 오류 · {lhs} = {rhs_txt} · op를 \\implies로 바꾸거나 두 줄로 나누세요."
     # Stay within one row / one sentence. Do not match a nearby rounded input
     # solely because the preceding sentence uses an exact result.
     for where,words in stated_claims(d):
